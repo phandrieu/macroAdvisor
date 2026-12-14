@@ -62,9 +62,10 @@ def cmd_agent_user(_args):
         conn.execute(sql.SQL("GRANT macro_agent_ro TO {}").format(sql.Identifier(user)))
         # Les paramètres de rôle ne s'héritent pas : on les pose sur le login lui-même.
         for setting, value in (("default_transaction_read_only", "on"), ("statement_timeout", "5s"),
-                               ("search_path", "agent, public"), ("idle_in_transaction_session_timeout", "30s")):
+                               ("idle_in_transaction_session_timeout", "30s")):
             conn.execute(sql.SQL("ALTER ROLE {} SET {} = {}").format(
                 sql.Identifier(user), sql.Identifier(setting), sql.Literal(value)))
+        conn.execute(sql.SQL("ALTER ROLE {} SET search_path = agent, public").format(sql.Identifier(user)))
     print(f"Login lecture seule prêt : {user}")
 
 

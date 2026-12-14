@@ -9,7 +9,11 @@ concurrency:
   group: deploy-server
   cancel-in-progress: false
 jobs:
+  # Tous les tests (application, base, documentation) passent avant tout déploiement.
+  tests:
+    uses: ./.github/workflows/tests.yml
   deploy:
+    needs: tests
     runs-on: ubuntu-latest
     environment:
       name: production

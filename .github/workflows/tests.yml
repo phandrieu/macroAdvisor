@@ -1,0 +1,65 @@
+# Tests obligatoires. Appelé par check.yml (pull requests) et par chaque workflow
+# de déploiement (job « tests », dont dépend le job « deploy ») : aucun déploiement
+# ne part si un seul de ces jobs échoue. Voir AGENTS.md, section « Tests ».
+name: Tests
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  app:
+    name: Application (npm test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  database:
+    name: Base de données (migrations, intégration, documentation)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_DB: macroadvisor
+          POSTGRES_USER: macro
+          POSTGRES_PASSWORD: macro_dev
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U macro -d macroadvisor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Base jetable du job : identifiants de développement, pas un secret.
+      DATABASE_URL: postgresql://macro:macro_dev@127.0.0.1:5433/macroadvisor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Installer le chargeur Python
+        run: npm run db:install
+      - name: Appliquer les migrations sur une base vide
+        run: .venv/bin/python -m db migrate
+      - name: Réappliquer les migrations (doit être sans effet)
+        run: .venv/bin/python -m db migrate
+      - name: Tests d'intégration PostgreSQL
+        # Sans le classeur confidentiel : les tests créent leurs propres données.
+        run: npm run db:test
+      - name: La référence du schéma est à jour
+        run: |
+          .venv/bin/python -m db docs
+          git diff --exit-code docs/database/schema.md || {
+            echo "::error::docs/database/schema.md est périmé : lancez « npm run db:docs » et commitez le résultat."
+            exit 1
+          }

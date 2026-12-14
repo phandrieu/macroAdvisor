@@ -1,11 +1,12 @@
 """Tests d'intégration PostgreSQL.
 
-Ignorés si psycopg n'est pas installé ou si la base n'est pas joignable (CI de l'atelier).
-Lancement local : npm run db:up && npm run db:setup && npm run db:test
-Chaque test écrit dans une transaction annulée à la fin : la base n'est pas modifiée.
+Ignorés si psycopg n'est pas installé ou si la base n'est pas joignable (npm test sans base).
+Lancés en CI par le job « Base de données » sur une base migrée mais vide, et en local par
+npm run db:test. Les tests point-in-time créent leur propre série fictive (D-9999) :
+ils ne dépendent pas du classeur confidentiel. Chaque test écrit dans une transaction
+annulée à la fin : la base n'est pas modifiée.
 """
 
-import os
 import unittest
 
 try:
@@ -27,13 +28,40 @@ class PointInTimeTests(unittest.TestCase):
     def setUp(self):
         self.conn = connect()
         self.cur = self.conn.cursor()
-        self.cur.execute("SELECT series_id FROM catalog.series WHERE code = 'D-0154'")
-        row = self.cur.fetchone()
-        if row is None:
-            self.skipTest("Catalogue non chargé (python3 -m db setup)")
-        self.nfp = row[0]
-        self.cur.execute("SELECT supplier_id FROM catalog.series_supply WHERE series_id = %s", (self.nfp,))
+        self.cur.execute(
+            "INSERT INTO ref.producer (name, producer_type, methodology_published, calendar_published) "
+            "VALUES ('Producteur de test', 'institut_statistique_public', 'oui', 'oui') RETURNING producer_id"
+        )
+        producer_id = self.cur.fetchone()[0]
+        self.cur.execute(
+            "INSERT INTO ref.supplier (name, api_available, student_access, licence_type, storage_allowed, "
+            "redistribution_allowed, commercial_use_allowed, ai_use_allowed, cost) "
+            "VALUES ('Fournisseur de test', 'oui', 'oui', 'domaine_public', 'oui', 'oui', 'oui', 'oui', 'gratuit') "
+            "RETURNING supplier_id"
+        )
         self.supplier = self.cur.fetchone()[0]
+        self.cur.execute(
+            """
+            INSERT INTO catalog.series (code, identifier, name, producer_id, geo_zone, nature, executability,
+              unit_code, unit_label, seasonal_adjustment, frequency, publication_mode, release_time,
+              history_available, measurement_mode, priority, status)
+            VALUES ('D-9999', 'US-TEST-NFP-P1', 'Série de test', %s, 'US', 'publication_officielle',
+              'not_price_yield', 'thousand_jobs', 'Milliers d''emplois', 'corrigee', 'mensuelle', 'programme',
+              '08:30', 'oui', 'echantillon', 'eleve', 'rempli')
+            RETURNING series_id
+            """,
+            (producer_id,),
+        )
+        self.nfp = self.cur.fetchone()[0]
+        self.cur.execute(
+            "INSERT INTO catalog.series_revision_policy (series_id, declared_stage, is_revised, archives_available) "
+            "VALUES (%s, 'preliminaire', 'oui', 'oui')",
+            (self.nfp,),
+        )
+        self.cur.execute(
+            "INSERT INTO catalog.series_supply (series_id, supplier_id, quote_type) VALUES (%s, %s, 'published_value')",
+            (self.nfp, self.supplier),
+        )
 
     def tearDown(self):
         self.conn.rollback()
@@ -88,10 +116,20 @@ class PointInTimeTests(unittest.TestCase):
         self.vintage("2026-11-06 13:30+00", "p2", {"2026-09-01": 159120})
         self.cur.execute("SELECT value FROM obs.v_first_release WHERE series_id = %s AND period_start = '2026-09-01'", (self.nfp,))
         self.assertEqual(self.cur.fetchone()[0], 159150)
-        self.cur.execute("SELECT agent.get_revisions('US-BLS-NFP-P1', '2026-09-01')")
+        self.cur.execute("SELECT agent.get_revisions('US-TEST-NFP-P1', '2026-09-01')")
         result = self.cur.fetchone()[0]
         self.assertEqual(result["status"], "ok")
         self.assertEqual([v["release_stage"] for v in result["vintages"]], ["p1", "p2"])
+
+    def test_agent_observations_are_point_in_time(self):
+        self.vintage("2026-10-02 12:30+00", "p1", {"2026-09-01": 159150})
+        self.vintage("2026-11-06 13:30+00", "p2", {"2026-09-01": 159120})
+        self.cur.execute("SELECT agent.get_observations('D-9999', '2026-10-15')")
+        result = self.cur.fetchone()[0]
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual([r["value"] for r in result["rows"]], [159150])
+        self.cur.execute("SELECT agent.get_observations('D-9999', '2026-09-01')")
+        self.assertEqual(self.cur.fetchone()[0]["status"], "no_data")
 
     def test_surprise_uses_the_last_consensus_before_release(self):
         self.vintage("2026-11-06 13:30+00", "p1", {"2026-10-01": 159200})
@@ -103,6 +141,25 @@ class PointInTimeTests(unittest.TestCase):
             )
         self.cur.execute("SELECT surprise FROM obs.v_surprise WHERE series_id = %s", (self.nfp,))
         self.assertEqual(self.cur.fetchone()[0], 50)
+
+    def test_agent_functions_answer_with_a_status(self):
+        self.cur.execute(
+            "INSERT INTO review.issue (issue_id, finding_nature, sheet, cell, problem) "
+            "VALUES ('F999', 'ERREUR CERTAINE de test', 'Données', 'A1', 'Problème de test')"
+        )
+        for call, expected in [
+            ("agent.describe_series('D-9999')", "ok"),
+            ("agent.describe_series('US-TEST-NFP-P1')", "ok"),
+            ("agent.describe_series('inconnue')", "not_found"),
+            ("agent.review_item('F999')", "ok"),
+            ("agent.review_item('F998')", "not_found"),
+        ]:
+            self.cur.execute(f"SELECT {call}->>'status'")
+            self.assertEqual(self.cur.fetchone()[0], expected, call)
+        self.cur.execute("SELECT is_certain_error FROM review.issue WHERE issue_id = 'F999'")
+        self.assertTrue(self.cur.fetchone()[0])
+        self.cur.execute("SELECT match_mode FROM agent.search('Problème de test', 5) LIMIT 1")
+        self.assertIsNotNone(self.cur.fetchone())
 
     def test_missing_value_requires_a_reason(self):
         vintage_id = self.vintage("2026-11-13 13:30+00", "p1", {})
@@ -149,15 +206,13 @@ class AgentRoleTests(unittest.TestCase):
             ).fetchall()
             self.assertEqual(missing, [], "Ajoutez un COMMENT ON COLUMN dans une migration")
 
-    def test_agent_functions_answer_with_a_status(self):
+    def test_loaded_catalog_is_complete(self):
+        """Contrôle local du chargement réel (ignoré en CI, où le classeur est absent)."""
         with connect() as conn:
             if conn.execute("SELECT count(*) FROM catalog.series").fetchone()[0] == 0:
-                self.skipTest("Catalogue non chargé")
-            self.assertEqual(conn.execute("SELECT agent.describe_series('CPIAUCSL')->>'status'").fetchone()[0], "ok")
-            self.assertEqual(conn.execute("SELECT agent.describe_series('inconnue')->>'status'").fetchone()[0], "not_found")
-            self.assertEqual(conn.execute("SELECT agent.review_item('F001')->>'status'").fetchone()[0], "ok")
+                self.skipTest("Catalogue non chargé (npm run db:setup) : normal en CI")
             self.assertEqual(conn.execute("SELECT agent.overview()->>'series_count'").fetchone()[0], "22")
-
+            self.assertEqual(conn.execute("SELECT agent.review_item('F001')->>'status'").fetchone()[0], "ok")
 
 if __name__ == "__main__":
     unittest.main()

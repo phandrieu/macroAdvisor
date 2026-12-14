@@ -1,0 +1,49 @@
+// Tests de mise en forme : unités, variations en points de base, dates UTC, lecture SSE.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { formatAge, formatChange, formatDate, formatStamp, formatValue, sinceStart, unitSuffix } from './format.ts';
+import { createSseParser } from './sse.ts';
+
+test('formatValue : décimales et suffixe selon l’unité, tiret pour une valeur absente', () => {
+  assert.equal(formatValue(4.1834, 'pct_yield'), '4.18%');
+  assert.equal(formatValue(102.3, 'bp'), '102.3 bp');
+  assert.equal(formatValue(73.456, 'usd_per_bbl'), '73.46 $/bbl');
+  assert.equal(formatValue(1234.5, 'thousand_jobs'), '1,234.5 k');
+  assert.equal(formatValue(null, 'bp'), '—');
+  assert.equal(formatValue(4.18, 'pct_yield', false), '4.18');
+  assert.equal(unitSuffix('index_1982_84'), '');
+});
+
+test('formatChange : un taux varie en points de base, un prix en %, un spread en bp', () => {
+  assert.deepEqual(formatChange(4.1, 4.235, 'pct_yield'), { text: '+13.5 bp', sign: 1 });
+  assert.deepEqual(formatChange(2.0, 1.75, 'pct_per_year'), { text: '−25 bp', sign: -1 });
+  assert.deepEqual(formatChange(80, 76, 'usd_per_bbl'), { text: '−5.0%', sign: -1 });
+  assert.deepEqual(formatChange(102, 102.3, 'bp'), { text: '+0.3 bp', sign: 1 });
+  assert.deepEqual(formatChange(2.4, 2.4, 'pct_yoy'), { text: '±0 pts', sign: 0 });
+  assert.equal(formatChange(null, 1, 'bp'), null);
+});
+
+test('dates : jour en UTC, tampon de vintage, ancienneté', () => {
+  assert.equal(formatDate('2026-12-14'), '14 Dec 2026');
+  assert.equal(formatDate('2026-12-14', false), '14 Dec');
+  assert.equal(formatStamp('2026-12-14T11:15:09.296Z'), '14 Dec 11:15 UTC');
+  const now = Date.parse('2026-12-14T12:00:00Z');
+  assert.equal(formatAge('2026-12-14T11:59:48Z', now), '12 s');
+  assert.equal(formatAge('2026-12-14T11:15:00Z', now), '45 min');
+  assert.equal(formatAge('2026-12-10T12:00:00Z', now), '4 d');
+});
+
+test('sinceStart : écart à la première valeur connue', () => {
+  assert.deepEqual(sinceStart([['a', null], ['b', 4], ['c', 4.5], ['d', null]]), [['a', null], ['b', 0], ['c', 0.5], ['d', null]]);
+  assert.deepEqual(sinceStart([['a', null]]), [['a', null]]);
+});
+
+test('createSseParser : événements coupés n’importe où, commentaires et blocs illisibles ignorés', () => {
+  const events: unknown[] = [];
+  const push = createSseParser((e) => events.push(e));
+  push('retry: 2000\n\n: commentaire\n\nda');
+  push('ta: {"type":"tick",');
+  push('"at":"x"}\r\n\r\ndata: pas du json\n\ndata: {"n":1}\n');
+  push('\n');
+  assert.deepEqual(events, [{ type: 'tick', at: 'x' }, { n: 1 }]);
+});

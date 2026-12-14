@@ -9,7 +9,7 @@ Lisez le [README](README.md) et la [documentation](docs/README.md) avant de prop
 - Application : `npm ci`, puis `npm run dev`.
 - Base de données : `npm run db:up`, `npm run db:install`, puis `npm run db:setup` (voir [docs/database/README.md](docs/database/README.md)).
 - Serveur MCP pour les agents : voir [docs/agents.md](docs/agents.md).
-- Assistant (chat Claude) : `npm run chat`, voir [docs/chatbot.md](docs/chatbot.md).
+- Desk et Assistant : `npm run chat`, puis un compte avec `npm run auth -- invite`. Voir [docs/dashboard.md](docs/dashboard.md), [docs/chatbot.md](docs/chatbot.md) et [docs/auth.md](docs/auth.md).
 
 ## Tests : obligatoires, avant tout commit et tout déploiement
 
@@ -19,7 +19,8 @@ Aucun changement n'est terminé sans test.
    - Calcul, parseur ou règle de correspondance : test unitaire dans `test/` (Python, `unittest`) ou `mcp/*.test.ts` (`node:test`).
    - Schéma, fonction SQL, vue, droit d'accès : test d'intégration dans `test/test_db_integration.py`. Les tests créent leurs propres données dans une transaction annulée. Ils ne dépendent jamais du classeur confidentiel, puisque la CI ne l'a pas.
    - Outil ou garde-fou du serveur MCP : test dans `mcp/*.test.ts`, et contrôle de bout en bout dans `mcp/smoke.ts`.
-   - Serveur de chat (`server/`) : test dans `server/*.test.ts`, avec Claude et la base simulés. Les tests ne font jamais d'appel réel payant.
+   - Serveur du site (`server/` : chat, comptes, API du Desk) : test dans `server/*.test.ts`, avec Claude et la base simulés. Les tests ne font jamais d'appel réel payant, et les comptes de test vivent dans un fichier temporaire (`server/testing.ts`).
+   - Logique du Desk sans DOM (`frontend/dashboard/layout.ts`, `format.ts`, `sse.ts`) : test dans `frontend/dashboard/*.test.ts`.
    - Fichiers de production (`deploy/`) : garde-fous dans `test/test_deploy.py`. Répétez `deploy/server-update.sh` en local avant de changer la pile (voir [docs/deployment.md](docs/deployment.md)).
    - Correction de bug : d'abord un test qui échoue et reproduit le bug, ensuite la correction.
    - Tout calcul qui influence une réponse (valeur, surprise, révision, probabilité) a un test.
@@ -53,6 +54,9 @@ Un changement sans documentation n'est pas terminé. Mettez à jour les document
 | l'ingestion (`db/ingest/`), une route, une source, une clé d'API | [docs/database/ingestion.md](docs/database/ingestion.md) et `.env.example` |
 | le serveur MCP, les fonctions `agent.*`, les droits du rôle agent | [docs/agents.md](docs/agents.md) |
 | le chat (`server/chat.ts`, `frontend/assistant/`), le modèle, le prompt système | [docs/chatbot.md](docs/chatbot.md) |
+| les comptes, les invitations, la session (`server/auth.ts`, `server/auth-cli.ts`, `frontend/dashboard/Auth.tsx`) | [docs/auth.md](docs/auth.md) |
+| le Desk (`server/dashboard.ts`, `frontend/dashboard/`), ses widgets, le flux live | [docs/dashboard.md](docs/dashboard.md) |
+| les couleurs, polices ou composants visuels | [docs/design.md](docs/design.md) |
 | le déploiement (`deploy/`, `deploy-server.yml`), un service Docker, un secret | [docs/deployment.md](docs/deployment.md) et la section Déploiement du [README](README.md) |
 | une commande, un script npm, une variable d'environnement | [README.md](README.md) et `.env.example` |
 | ces consignes de travail | ce fichier |
@@ -66,7 +70,7 @@ Règles d'écriture :
 
 ## Données et secrets
 
-- Gardez les données du fournisseur et les secrets hors du dossier public. Les sources (classeur, note) restent dans `data/local/` (ignoré par git). Ne commitez jamais `.env`.
+- Gardez les données du fournisseur et les secrets hors du dossier public. Les sources (classeur, note) restent dans `data/local/` (ignoré par git). Ne commitez jamais `.env`, ni le fichier des comptes (`data/local/accounts.json`).
 - Le rôle agent (`macro_agent`) est en lecture seule. N'élargissez pas ses droits sans test qui le couvre.
 - Indiquez les unités et la provenance (série, millésime, date de disponibilité) dans les résultats.
 

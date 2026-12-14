@@ -22,7 +22,8 @@ export type ChartWidget = Box & { kind: 'chart'; title: string; series: string[]
 export type StatWidget = Box & { kind: 'stat'; series: string; range: Range };
 export type AgentWidget = Box & { kind: 'agent'; title: string; prompt: string };
 export type FeedWidget = Box & { kind: 'feed' };
-export type Widget = ChartWidget | StatWidget | AgentWidget | FeedWidget;
+export type RegimeWidget = Box & { kind: 'regime' }; // régime macro du moteur (frontend/regime/RegimeCard.tsx)
+export type Widget = ChartWidget | StatWidget | AgentWidget | FeedWidget | RegimeWidget;
 export type WidgetKind = Widget['kind'];
 
 /** Taille par défaut et minimale de chaque type, en colonnes (sur 12) et en rangées. */
@@ -31,6 +32,7 @@ export const SIZES: Record<WidgetKind, { w: number; h: number; minW: number; min
   stat: { w: 3, h: 5, minW: 2, minH: 5 },
   agent: { w: 6, h: 11, minW: 4, minH: 7 },
   feed: { w: 4, h: 9, minW: 3, minH: 5 },
+  regime: { w: 4, h: 11, minW: 3, minH: 8 },
 };
 
 export const DEFAULT_LAYOUT: Widget[] = [
@@ -38,10 +40,11 @@ export const DEFAULT_LAYOUT: Widget[] = [
   { kind: 'stat', id: 's2', x: 3, y: 0, w: 3, h: 5, series: 'D-0234', range: '1M' },
   { kind: 'stat', id: 's3', x: 6, y: 0, w: 3, h: 5, series: 'D-0264', range: '1M' },
   { kind: 'stat', id: 's4', x: 9, y: 0, w: 3, h: 5, series: 'D-0075', range: '1M' },
-  { kind: 'chart', id: 'c1', x: 0, y: 5, w: 8, h: 10, title: '10-year yields, US and Germany', series: ['D-0397', 'D-0381'], range: '1Y', delta: false },
-  { kind: 'feed', id: 'f1', x: 8, y: 5, w: 4, h: 10 },
-  { kind: 'chart', id: 'c2', x: 0, y: 15, w: 6, h: 10, title: 'Policy rates', series: ['D-0253', 'D-0263'], range: '5Y', delta: false },
-  { kind: 'agent', id: 'a1', x: 6, y: 15, w: 6, h: 10, title: 'Rates desk brief', prompt: 'Summarise the latest moves in US and euro-area 10-year yields and the BTP–Bund spread over the past month, with sources and dates.' },
+  { kind: 'chart', id: 'c1', x: 0, y: 5, w: 8, h: 11, title: '10-year yields, US and Germany', series: ['D-0397', 'D-0381'], range: '1Y', delta: false },
+  { kind: 'regime', id: 'r1', x: 8, y: 5, w: 4, h: 11 },
+  { kind: 'chart', id: 'c2', x: 0, y: 16, w: 4, h: 10, title: 'Policy rates', series: ['D-0253', 'D-0263'], range: '5Y', delta: false },
+  { kind: 'feed', id: 'f1', x: 4, y: 16, w: 4, h: 10 },
+  { kind: 'agent', id: 'a1', x: 8, y: 16, w: 4, h: 10, title: 'Rates desk brief', prompt: "Summarise the latest moves in US and euro-area 10-year yields and the BTP–Bund spread over the past month, with sources and dates, and say how they fit the engine's current macro regime (get_regime)." },
 ];
 
 // ---------- Validation ----------
@@ -59,7 +62,7 @@ export function sanitizeWidget(raw: unknown): Widget | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const kind = r.kind;
-  if (kind !== 'chart' && kind !== 'stat' && kind !== 'agent' && kind !== 'feed') return null;
+  if (kind !== 'chart' && kind !== 'stat' && kind !== 'agent' && kind !== 'feed' && kind !== 'regime') return null;
   const id = typeof r.id === 'string' && /^[a-z0-9]{1,12}$/.test(r.id) ? r.id : null;
   if (!id) return null;
   const size = SIZES[kind];
@@ -77,6 +80,7 @@ export function sanitizeWidget(raw: unknown): Widget | null {
     case 'agent':
       return { ...box, kind, title: text(r.title, 80) || 'Agent', prompt: text(r.prompt, MAX_PROMPT) };
     case 'feed':
+    case 'regime':
       return { ...box, kind };
   }
 }
@@ -170,6 +174,19 @@ export type UnplacedWidget = Widget extends infer W ? (W extends Widget ? Omit<W
 export function placeWidget(widgets: Widget[], widget: UnplacedWidget): Widget[] {
   const bottom = widgets.reduce((max, w) => Math.max(max, w.y + w.h), 0);
   return [...widgets, { ...widget, x: 0, y: bottom } as Widget];
+}
+
+/** Nouveau widget d'un type, avec ses réglages par défaut (sans position : voir placeWidget). */
+export function newWidget(kind: WidgetKind, id: string, options: { series?: string[]; title?: string; prompt?: string } = {}): UnplacedWidget {
+  const { w, h } = SIZES[kind];
+  const series = (options.series ?? []).slice(0, MAX_SERIES_PER_CHART);
+  switch (kind) {
+    case 'chart': return { id, w, h, kind, title: (options.title ?? '').slice(0, 80), series, range: '1Y', delta: false };
+    case 'stat': return { id, w, h, kind, series: series[0] ?? '', range: '1M' };
+    case 'agent': return { id, w, h, kind, title: (options.title || 'Agent').slice(0, 80), prompt: (options.prompt ?? '').slice(0, MAX_PROMPT) };
+    case 'feed': return { id, w, h, kind };
+    case 'regime': return { id, w, h, kind };
+  }
 }
 
 /** Applique les positions renvoyées par la grille (drag ou redimensionnement) sans toucher aux réglages. */

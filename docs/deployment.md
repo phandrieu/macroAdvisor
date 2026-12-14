@@ -31,7 +31,7 @@ flowchart LR
    5. Publie le front dans `/var/www/macroadvisor/releases/` et bascule le lien `current`. Le serveur garde les cinq dernières versions.
    6. Vérifie le site en HTTPS. `/api/workshop.json` et `/api/health` doivent répondre, et `/api/chat/session` doit renvoyer 401 sans session.
 
-Le front n'est publié qu'après le démarrage du chat : le Desk et l'onglet Assistant n'apparaissent jamais sans leur API.
+Le front n'est publié qu'après le démarrage du chat : le Desk et la vue Assistant n'apparaissent jamais sans leur API. `api/workshop.json` (export du kit) reste publié avec le front, même si aucune page ne le lit plus.
 
 ## Services Docker
 

@@ -1,7 +1,7 @@
 // Tests de mise en forme : unités, variations en points de base, dates UTC, lecture SSE.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAge, formatChange, formatDate, formatStamp, formatValue, sinceStart, unitSuffix } from './format.ts';
+import { formatAge, formatChange, formatDate, formatStamp, formatValue, lastMove, sinceStart, splitValue, tickerLabel, tickerOrder, unitSuffix, zoneCode } from './format.ts';
 import { createSseParser } from './sse.ts';
 
 test('formatValue : décimales et suffixe selon l’unité, tiret pour une valeur absente', () => {
@@ -46,4 +46,36 @@ test('createSseParser : événements coupés n’importe où, commentaires et bl
   push('"at":"x"}\r\n\r\ndata: pas du json\n\ndata: {"n":1}\n');
   push('\n');
   assert.deepEqual(events, [{ type: 'tick', at: 'x' }, { n: 1 }]);
+});
+
+test('splitValue : chiffre et unité séparés, rien à côté d’une valeur absente', () => {
+  assert.deepEqual(splitValue(4.1834, 'pct_yield'), { number: '4.18', unit: '%' });
+  assert.deepEqual(splitValue(102.3, 'bp'), { number: '102.3', unit: 'bp' });
+  assert.deepEqual(splitValue(null, 'bp'), { number: '—', unit: '' });
+});
+
+test('lastMove : dernière valeur et précédente, trous ignorés', () => {
+  assert.deepEqual(lastMove([['a', 1], ['b', null], ['c', 2], ['d', null]]), { last: 2, previous: 1 });
+  assert.deepEqual(lastMove([['a', 3]]), { last: 3, previous: null });
+  assert.deepEqual(lastMove([]), { last: null, previous: null });
+});
+
+test('bandeau : libellé court tiré de l’identifiant, séries de marché en tête', () => {
+  assert.equal(tickerLabel('US-UST-PAR10Y', 'D-0397'), 'PAR10Y');
+  assert.equal(tickerLabel('US-BLS-CPI-HEA-SA', 'D-0001'), 'CPI-HEA-SA');
+  assert.equal(tickerLabel('FFR', 'D-0253'), 'FFR');
+  assert.equal(tickerLabel(null, 'D-0253'), 'D-0253');
+  const order = tickerOrder([
+    { code: 'D-0001', frequency: 'mensuelle' },
+    { code: 'D-0397', frequency: 'quotidienne' },
+    { code: 'D-0234', frequency: 'continu' },
+    { code: 'D-0253', frequency: 'irreguliere' },
+  ]).map((s) => s.code);
+  assert.deepEqual(order, ['D-0234', 'D-0397', 'D-0253', 'D-0001']);
+});
+
+test('zoneCode : trois lettres au plus, tiret si la zone manque', () => {
+  assert.equal(zoneCode('US'), 'US');
+  assert.equal(zoneCode('GLOBAL'), 'GLB');
+  assert.equal(zoneCode(null), '—');
 });

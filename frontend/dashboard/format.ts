@@ -89,6 +89,8 @@ export function formatAge(iso: string | null | undefined, now = Date.now()): str
 
 const ZONES: Record<string, string> = { US: 'United States', EZ: 'Euro area', DE: 'Germany', IT: 'Italy', GLOBAL: 'Global' };
 export const zoneName = (zone: string | null | undefined) => (zone ? ZONES[zone] ?? zone : '—');
+/** Code court de zone pour les pastilles (trois lettres au plus, pour qu'elles aient toutes la même largeur). */
+export const zoneCode = (zone: string | null | undefined) => (!zone ? '—' : zone === 'GLOBAL' ? 'GLB' : zone.slice(0, 3));
 
 const REGIMES: Record<string, string> = {
   inflation: 'Inflation',
@@ -115,4 +117,29 @@ export function sinceStart(points: [string, number | null][]): [string, number |
   const first = points.find(([, v]) => v !== null)?.[1];
   if (first === undefined || first === null) return points.map(([d]) => [d, null]);
   return points.map(([d, v]) => [d, v === null ? null : v - first]);
+}
+
+/** Valeur découpée en chiffre et unité, pour afficher l'unité en plus petit à côté du chiffre. */
+export function splitValue(value: number | null | undefined, unit?: string | null): { number: string; unit: string } {
+  return { number: formatValue(value, unit, false), unit: value === null || value === undefined || !Number.isFinite(value) ? '' : unitSuffix(unit) };
+}
+
+/** Dernière valeur connue et la précédente : la variation « depuis la publication précédente » du bandeau. */
+export function lastMove(points: [string, number | null][]): { last: number | null; previous: number | null } {
+  const values = points.flatMap(([, v]) => (v === null ? [] : [v]));
+  return { last: values.at(-1) ?? null, previous: values.at(-2) ?? null };
+}
+
+/** Libellé court du bandeau : l'identifiant sans sa zone ni sa source (« US-UST-PAR10Y » → « PAR10Y »). */
+export function tickerLabel(identifier: string | null | undefined, code: string): string {
+  const parts = (identifier ?? '').split('-').filter(Boolean);
+  return parts.length > 2 ? parts.slice(2).join('-') : identifier || code;
+}
+
+const TICKER_FREQUENCY: Record<string, number> = { continu: 0, quotidienne: 1, irreguliere: 2, mensuelle: 3, trimestrielle: 4 };
+
+/** Ordre du bandeau : les séries de marché (intraday, quotidiennes) d'abord, puis les publications, par code. */
+export function tickerOrder<T extends { code: string; frequency: string | null }>(series: T[]): T[] {
+  const rank = (s: T) => TICKER_FREQUENCY[s.frequency ?? ''] ?? 9;
+  return [...series].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
 }

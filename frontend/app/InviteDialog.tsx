@@ -2,9 +2,9 @@
 
 import { Check, Copy, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { postAuth } from './api.ts';
-import { formatDate } from './format.ts';
-import { Dialog, ICON, Segmented } from './ui.tsx';
+import { postAuth } from '../dashboard/api.ts';
+import { formatDate } from '../dashboard/format.ts';
+import { Dialog, ICON, Segmented } from '../dashboard/ui.tsx';
 
 type Invitation = { id: string; note: string; createdAt: string; expiresAt: string; usedBy: string | null; status: 'pending' | 'used' | 'expired' | 'revoked' };
 

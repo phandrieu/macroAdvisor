@@ -6,7 +6,7 @@ Le moteur répond à trois questions pour les États-Unis et la zone euro, à un
 2. **Pourquoi ?** Les signaux qui fondent chaque état, avec leur valeur, leur unité, leur source et leur date de disponibilité.
 3. **Qu'est-ce que cela implique pour l'investissement ?** Une vue de −4 à +4 par segment obligataire (échelle d'Amundi), avec les règles qui l'ont produite.
 
-Le calcul est **déterministe** : tout le raisonnement est écrit dans [`engine/rules.toml`](../engine/rules.toml), et le code de [`engine/`](../engine/) ne fait que l'appliquer. Claude n'intervient qu'en aval : l'onglet Assistant et les agents lisent le résultat par l'outil `get_regime`, l'expliquent et donnent les arguments contraires, sans modifier un score (voir [agents.md](agents.md)). C'est la séparation entre calcul et interprétation que demande la note de revue.
+Le calcul est **déterministe** : tout le raisonnement est écrit dans [`engine/rules.toml`](../engine/rules.toml), et le code de [`engine/`](../engine/) ne fait que l'appliquer. Claude n'intervient qu'en aval : l'Assistant, les widgets agent du Desk et les agents MCP lisent le résultat par l'outil `get_regime`, l'expliquent et donnent les arguments contraires, sans modifier un score (voir [agents.md](agents.md)). C'est la séparation entre calcul et interprétation que demande la note de revue.
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
   Sig --> Rul
   Rul --> Seg["Vues par segment<br/>−4 … +4"]
   Seg --> Run[("engine.regime_run<br/>engine.regime_segment")]
-  Run --> Tool["get_regime (MCP, chat)<br/>onglet Regime"]
+  Run --> Tool["get_regime (MCP, chat)<br/>vue Regime, widget du Desk"]
 ```
 
 ## Le fichier de règles
@@ -123,8 +123,17 @@ Une date seule (`AAAA-MM-JJ`) vaut fin de journée UTC. En local, utilisez l'int
 
 - `engine.regime_run` : un calcul par exécution, avec le résultat JSON complet (signaux, dimensions, règles évaluées, segments, avertissements). `engine.regime_segment` : une ligne par segment.
 - `agent.get_regime(as_of)` : dernier calcul à `as_of` ou avant, avec un avertissement si ce calcul est plus ancien de deux jours ou plus. `status = no_data` s'il n'existe aucun calcul.
-- Outil MCP `get_regime` (serveur MCP et onglet Assistant), en version résumée par défaut ou complète (`detail = "full"`).
-- Onglet **Regime** du site : `GET /api/chat/regime?as_of=AAAA-MM-JJ`, protégé par le cookie de session partagé avec le Desk et l'Assistant (voir [chatbot.md](chatbot.md)).
+- Outil MCP `get_regime` (serveur MCP, Assistant et widgets agent du Desk), en version résumée par défaut ou complète (`detail = "full"`).
+- `GET /api/chat/regime?as_of=AAAA-MM-JJ` : résultat complet, protégé par le cookie de session partagé avec le Desk et l'Assistant (voir [chatbot.md](chatbot.md)).
+
+## Dans le site
+
+Le front ne calcule rien : il affiche le calcul stocké, dans le vocabulaire anglais du site (quadrants, états, tags traduits ; justifications et avertissements tels que le moteur les écrit).
+
+- **Vue Regime** (`#regime`, icône boussole du rail, [frontend/regime/RegimeView.tsx](../frontend/regime/RegimeView.tsx)). Elle suit les trois questions : le quadrant de chaque zone, avec croissance et inflation et leur momentum ; le **pourquoi** de chaque dimension (chaque état testé dans l'ordre jusqu'au premier vrai, avec ses conditions ✓/✗/?, la valeur observée, le seuil et son origine, le signal, sa source et ses dates) ; les vues par segment sur une barre divergente −4…+4, avec les règles appliquées, écartées, indéterminées ou en attente de données. Suivent toutes les règles (déclenchées ou toutes), tous les signaux (par zone), la comparaison avec des vues de référence, les avertissements et la mise en garde. Le champ **As of** affiche le calcul d'une date passée (`#regime?as_of=AAAA-MM-JJ`).
+- **Widget « Macro regime » du Desk** ([RegimeCard.tsx](../frontend/regime/RegimeCard.tsx)) : quadrant par zone et vues par segment, dans la disposition par défaut et dans le menu **Add**.
+- **Live** : le relevé du Desk suit aussi `engine.regime_run` (clé `regime`, voir [dashboard.md](dashboard.md#live)). Dès que le moteur stocke un calcul, la vue et le widget le relisent, sans recharger la page.
+- **Agent** : le bouton **Ask Claude** de la vue (et du widget), « Ask Claude why » sur chaque segment, et la commande « Ask Claude to explain the regime » de la palette ⌘K créent un widget agent avec une question préparée ([model.ts](../frontend/regime/model.ts)) : l'agent appelle `get_regime`, explique les règles et les signaux datés, donne les arguments contraires et ne modifie aucun score. Le widget agent propose aussi la question « What is the current macro regime, and why? ».
 
 ## Comparaison avec des vues de référence
 
@@ -146,4 +155,5 @@ En production, déposez le fichier dans `/srv/macroadvisor/sources/` (monté en 
 - [`test/test_engine.py`](../test/test_engine.py) : validité du fichier de règles, formules de transformation (calculées à la main), mois manquant, percentiles, logique à trois valeurs, bandes semi-ouvertes, double comptage, bornes de l'échelle, zone neutre, abstention (donnée périmée, source en erreur), calcul de bout en bout sur des séries fabriquées.
 - [`test/test_engine_inputs.py`](../test/test_engine_inputs.py) : lecture du fichier HLW, entrées déclarées, fichier de référence.
 - [`test/test_db_integration.py`](../test/test_db_integration.py) (`EngineTests`) : entrées publiques point-in-time et idempotentes, correction sans écrasement, lecture du catalogue à `as_of`, stockage d'un calcul, `agent.get_regime` sous le rôle lecture seule, comparaison.
-- `mcp/tools.test.ts`, `server/chat.test.ts`, `frontend/regime.test.ts` : outil, point d'entrée et affichage.
+- `mcp/tools.test.ts`, `server/chat.test.ts`, `server/dashboard.test.ts` : outil, point d'entrée, version du régime dans le flux live.
+- [frontend/regime/model.test.ts](../frontend/regime/model.test.ts) : vocabulaire, barre divergente, conditions et test décisif, regroupements, adresses `#regime?as_of=`, questions préparées pour l'agent.

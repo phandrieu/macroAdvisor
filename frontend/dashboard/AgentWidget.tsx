@@ -1,43 +1,23 @@
 // Widget agent : une question à Claude sur la base, réponse rendue en direct par OpenUI (cartes, tableaux, graphiques).
 // Même API que l'onglet Assistant (/api/chat, flux AG-UI). Le fil de la conversation reste dans sessionStorage
 // (par widget) ; seule la question de départ est gardée dans le layout, donc dans les cookies.
+// Un widget créé depuis la palette ⌘K (« Ask the desk ») pose sa question dès qu'il apparaît (store.ts, takeAsk).
 
 import { Renderer } from '@openuidev/react-lang';
-import { createTheme, ThemeProvider } from '@openuidev/react-ui';
+import { ThemeProvider } from '@openuidev/react-ui';
 import { openuiChatLibrary } from '@openuidev/react-ui/genui-lib';
 import '@openuidev/react-ui/components.css';
-import { CornerDownLeft, RotateCcw, Sparkles, Square } from 'lucide-react';
+import { ArrowUp, RotateCcw, Sparkles, Square } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useAuth } from './api.ts';
 import { MAX_PROMPT, type AgentWidget } from './layout.ts';
+import { deskTheme } from './openuiTheme.ts';
 import { HttpError, readSse } from './sse.ts';
-import { ICON } from './ui.tsx';
+import { useDesk } from './store.ts';
+import { ICON, SMALL_ICON } from './ui.tsx';
 import { Frame, type WidgetProps } from './widgets.tsx';
 
 type Turn = { prompt: string; answer: string; error?: string; tools: string[]; at: string };
-
-/** Thème OpenUI aligné sur le dashboard (mêmes surfaces, même accent, mêmes polices). */
-const darkTheme = createTheme({
-  background: 'transparent',
-  foreground: '#e8ecec',
-  sunkLight: '#121618',
-  sunk: '#101315',
-  elevated: '#1a1f22',
-  elevatedLight: '#161a1d',
-  borderDefault: '#262d31',
-  textNeutralPrimary: '#e8ecec',
-  textNeutralSecondary: '#97a3a7',
-  textNeutralTertiary: '#6b777c',
-  textBrand: '#86c9cc',
-  textAccentPrimary: '#86c9cc',
-  interactiveAccentDefault: '#86c9cc',
-  interactiveAccentHover: '#9ad4d6',
-  fontBody: '"Geist Variable", system-ui, sans-serif',
-  fontHeading: '"Geist Variable", system-ui, sans-serif',
-  fontLabel: '"Geist Variable", system-ui, sans-serif',
-  fontNumbers: '"Geist Mono Variable", ui-monospace, monospace',
-  fontCode: '"Geist Mono Variable", ui-monospace, monospace',
-});
 
 const TOOL_LABELS: Record<string, string> = {
   overview: 'database overview',
@@ -51,6 +31,13 @@ const TOOL_LABELS: Record<string, string> = {
   describe_schema: 'schema',
   run_sql: 'SQL query',
 };
+
+/** Premières questions proposées dans un widget vide : chacune s'appuie sur des séries de la base. */
+const SUGGESTIONS = [
+  'Where is the US 10-year versus a month ago?',
+  'What is the current macro regime, and why?',
+  'BTP–Bund spread over the past month',
+];
 
 const storageKey = (id: string) => `madash.agent.${id}`;
 
@@ -79,6 +66,16 @@ export function AgentCard({ widget, onChange, onRemove }: WidgetProps<AgentWidge
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Question laissée par la palette ⌘K. Différée d'une tâche : en développement, StrictMode monte deux fois
+  // le composant, et la question ne doit partir qu'une fois, après le second montage.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const pending = useDesk.getState().takeAsk(widget.id);
+      if (pending) void ask(pending);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!running) saveThread(widget.id, thread);
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -141,14 +138,15 @@ export function AgentCard({ widget, onChange, onRemove }: WidgetProps<AgentWidge
 
   return (
     <Frame
+      widget={widget}
       className="agent"
       title={widget.title}
-      subtitle="Claude on the database · read-only"
       onRemove={onRemove}
+      tools={<span className="w-note">Claude · read-only</span>}
       actions={
         thread.length > 0 && (
           <button type="button" className="icon-button" disabled={running} title="New conversation" aria-label="New conversation" onClick={() => (setThread([]), setDraft(widget.prompt))}>
-            <RotateCcw {...ICON} />
+            <RotateCcw {...SMALL_ICON} />
           </button>
         )
       }
@@ -156,8 +154,15 @@ export function AgentCard({ widget, onChange, onRemove }: WidgetProps<AgentWidge
       <div className="agent-thread" ref={scrollRef} aria-live="polite">
         {thread.length === 0 && (
           <div className="agent-empty">
-            <Sparkles {...ICON} aria-hidden="true" />
-            <p>Ask about any series in the database. Answers cite the series, the period, the release date and the unit, and arrive as tables and charts.</p>
+            <p>
+              <Sparkles {...ICON} aria-hidden="true" />
+              Ask about any series in the database. Answers cite the series, the period, the release date and the unit, and arrive as tables and charts.
+            </p>
+            <div className="suggestions" role="group" aria-label="Suggested questions">
+              {SUGGESTIONS.map((text) => (
+                <button key={text} type="button" className="suggestion" onClick={() => void ask(text)}>{text}</button>
+              ))}
+            </div>
           </div>
         )}
         {thread.map((turn, i) => {
@@ -176,7 +181,7 @@ export function AgentCard({ widget, onChange, onRemove }: WidgetProps<AgentWidge
               {last && running && !turn.answer && turn.tools.length === 0 && <p className="turn-tools"><span className="tool working">thinking…</span></p>}
               {turn.answer && (
                 <div className="turn-answer">
-                  <ThemeProvider mode="dark" darkTheme={darkTheme}>
+                  <ThemeProvider mode="dark" darkTheme={deskTheme}>
                     <Renderer
                       response={turn.answer}
                       library={openuiChatLibrary}
@@ -195,7 +200,7 @@ export function AgentCard({ widget, onChange, onRemove }: WidgetProps<AgentWidge
           );
         })}
       </div>
-      <form className="agent-input" onSubmit={submit}>
+      <form className="composer" onSubmit={submit}>
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -205,15 +210,18 @@ export function AgentCard({ widget, onChange, onRemove }: WidgetProps<AgentWidge
           placeholder={thread.length ? 'Follow up…' : 'Ask about rates, inflation, spreads…'}
           aria-label="Question for the agent"
         />
-        {running ? (
-          <button type="button" className="icon-button solid" onClick={() => abortRef.current?.abort()} aria-label="Stop" title="Stop">
-            <Square size={14} strokeWidth={2} />
-          </button>
-        ) : (
-          <button type="submit" className="icon-button solid" disabled={!draft.trim()} aria-label="Ask" title="Ask (Enter)">
-            <CornerDownLeft {...ICON} />
-          </button>
-        )}
+        <div className="composer-bar">
+          <span className="composer-hint">{running ? 'Answering…' : 'Enter to send · Shift+Enter for a new line'}</span>
+          {running ? (
+            <button type="button" className="send" onClick={() => abortRef.current?.abort()} aria-label="Stop" title="Stop">
+              <Square size={11} strokeWidth={2.4} fill="currentColor" />
+            </button>
+          ) : (
+            <button type="submit" className="send" disabled={!draft.trim()} aria-label="Ask" title="Ask (Enter)">
+              <ArrowUp size={15} strokeWidth={2.2} />
+            </button>
+          )}
+        </div>
       </form>
     </Frame>
   );

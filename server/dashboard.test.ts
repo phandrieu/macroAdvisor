@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import type { Db } from '../mcp/tools.ts';
 import { createChatServer, type StreamTurn } from './chat.ts';
 import { testAccounts } from './testing.ts';
-import { changedCodes, compactObservations, createLiveHub, rangeStart, type LiveEvent, type Versions } from './dashboard.ts';
+import { changedCodes, compactObservations, createLiveHub, rangeStart, readVersions, REGIME_KEY, type LiveEvent, type Versions } from './dashboard.ts';
 
 const accounts = await testAccounts();
 const auth = accounts.cookie;
@@ -79,6 +79,23 @@ test('createLiveHub : un seul relevé partagé, tick sans changement, versions q
   assert.equal(hub.size, 0);
 });
 
+test('readVersions : version du régime quand le moteur a stocké un calcul, rien sans moteur ou sans calcul', async () => {
+  const dbWith = (engine: boolean, run: { n: string; last_run: string | null }) => ({
+    readOnly: async (work: (client: unknown) => Promise<unknown>) => work({
+      query: async (sql: string) => {
+        if (sql.includes('FROM obs.vintage')) return { rows: [{ code: 'D-0001', n: '3', last_vintage: '42' }] };
+        if (sql.includes('to_regclass')) return { rows: [{ ready: engine }] };
+        if (sql.includes('FROM engine.regime_run')) return { rows: [run] };
+        throw new Error(`requête inattendue : ${sql}`);
+      },
+    }),
+  }) as unknown as Db;
+  assert.deepEqual(await readVersions(dbWith(true, { n: '2', last_run: '7' })), { 'D-0001': '3:42', [REGIME_KEY]: '2:7' });
+  assert.deepEqual(await readVersions(dbWith(true, { n: '0', last_run: null })), { 'D-0001': '3:42' });
+  assert.deepEqual(await readVersions(dbWith(false, { n: '2', last_run: '7' })), { 'D-0001': '3:42' });
+  assert.deepEqual(changedCodes({ 'D-0001': '3:42', [REGIME_KEY]: '2:7' }, { 'D-0001': '3:42', [REGIME_KEY]: '3:8' }), [REGIME_KEY]);
+});
+
 test('createLiveHub : une panne de base devient un événement error, pas une exception', async () => {
   const hub = createLiveHub(async () => {
     throw new Error('connexion refusée');
@@ -109,6 +126,7 @@ const fakeDb = {
       if (sql.includes('FROM obs.vintage')) {
         return { rows: Object.entries(versions).map(([code, version]) => ({ code, n: version.split(':')[0], last_vintage: version.split(':')[1] })) };
       }
+      if (sql.includes('to_regclass')) return { rows: [{ ready: false }] }; // base sans moteur de régime
       throw new Error(`requête inattendue : ${sql}`);
     },
   }),

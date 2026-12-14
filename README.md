@@ -6,11 +6,11 @@ Le dépôt contient :
 
 - **une base PostgreSQL** qui stocke le catalogue des séries (producteurs, fournisseurs, droits d'usage, calendriers, révisions), toute la revue quantitative et la note de revue, et qui accueillera les valeurs des séries avec leurs vintages. Voir [docs/database/](docs/database/README.md) ;
 - **un serveur MCP** qui permet à un agent (Claude Code, Claude Desktop…) d'interroger cette base en lecture seule et point-in-time. Voir [docs/agents.md](docs/agents.md) ;
-- **le Desk** (page d'accueil du site) : un dashboard personnalisable en glisser-déposer, avec les courbes de la base mises à jour en direct et des widgets agent. Voir [docs/dashboard.md](docs/dashboard.md) ;
-- **un moteur de régime macro** (onglet Regime du site) : à partir des données point-in-time, il classe les États-Unis et la zone euro dans un régime, dit pourquoi et en déduit une vue de −4 à +4 par segment obligataire. Les règles sont écrites dans un fichier relisible. Voir [docs/engine.md](docs/engine.md) ;
-- **un assistant** (onglet Assistant du site) : Claude Opus répond aux questions sur la base avec les mêmes outils, et OpenUI affiche ses réponses. Voir [docs/chatbot.md](docs/chatbot.md) ;
+- **le Desk** (page d'accueil du site) : un dashboard personnalisable en glisser-déposer, avec les courbes de la base mises à jour en direct, un bandeau live de toutes les séries, une palette ⌘K et des widgets agent. Voir [docs/dashboard.md](docs/dashboard.md) ;
+- **un moteur de régime macro** (vue Regime du site) : à partir des données point-in-time, il classe les États-Unis et la zone euro dans un régime, dit pourquoi et en déduit une vue de −4 à +4 par segment obligataire. Les règles sont écrites dans un fichier relisible. Voir [docs/engine.md](docs/engine.md) ;
+- **un assistant** (vue Assistant du site) : Claude Opus répond aux questions sur la base avec les mêmes outils, et OpenUI affiche ses réponses. Voir [docs/chatbot.md](docs/chatbot.md) ;
 - **des comptes** sur invitation (identifiant et mot de passe) pour le Desk et l'Assistant, avec une ligne de commande pour créer les liens. Voir [docs/auth.md](docs/auth.md) ;
-- **le kit de l'atelier** : un tableau de bord d'exemple (Investment, Research) servi par une API Python sur un jeu de données de marché avec un portefeuille fictif.
+- **le kit de l'atelier** : une API Python sur un jeu de données de marché avec un portefeuille fictif. Le site n'affiche plus ses pages (Investment, Research) ; son export `api/workshop.json` reste publié, car le déploiement vérifie qu'il répond.
 
 Toute la documentation est indexée dans [docs/README.md](docs/README.md). Les consignes de travail (tests et documentation obligatoires) sont dans [AGENTS.md](AGENTS.md).
 
@@ -42,15 +42,16 @@ Clonez le fork de l'équipe et ouvrez le dossier dans Orca. Utilisez Node.js 24,
 
 ```sh
 npm ci
-npm run dev
+npm run db:up && npm run chat    # base, puis serveur du chat, des comptes et du Desk (port 4179)
+npm run dev                      # front ; Vite transmet /api/chat au port 4179
 ```
 
-Ouvrez l’adresse locale affichée par Vite. Le **Desk** et l'**Assistant** demandent le serveur de chat et un compte (voir plus bas). **Investment** compare le portefeuille fictif à son indice de référence par titre, secteur et pays. **Research** permet de filtrer l’univers et d’ouvrir les fiches FMP. En local, Vite démarre avec le serveur de données et lui transmet la requête `/api/workshop.json`.
+Ouvrez l’adresse locale affichée par Vite. Le site a trois vues, le **Desk**, le **régime macro** et l'**Assistant**, toutes derrière un compte (voir plus bas). Le rail d'icônes, à gauche, passe de l'une à l'autre ; `⌘K` (ou `Ctrl+K`) ouvre la palette pour chercher une série, lancer une commande ou poser une question à l'agent.
 
 | Dossier | Rôle |
 | --- | --- |
-| `frontend/` | Navigation, tableau de bord du kit, fiches émetteurs, types du JSON de l'API, Desk et connexion (`frontend/dashboard/`, React), onglet Assistant (`frontend/assistant/`, React + OpenUI) |
-| `backend/` | API Python, validation des CSV, calcul des expositions et export JSON |
+| `frontend/` | Site (React) : coque, connexion, rail, bandeau live et palette ⌘K (`frontend/app/`), Desk et widgets (`frontend/dashboard/`), vue Assistant (`frontend/assistant/`, OpenUI) |
+| `backend/` | API Python du kit, validation des CSV, calcul des expositions et export JSON publié avec le site |
 | `data/research/` | Instantané CSV et dictionnaire |
 | `db/` | Migrations PostgreSQL, chargeur du classeur et de la note, vérification, génération de la documentation |
 | `engine/` | Moteur de régime : règles (`rules.toml`), signaux, évaluation, entrées publiques, stockage des calculs |
@@ -61,7 +62,7 @@ Ouvrez l’adresse locale affichée par Vite. Le **Desk** et l'**Assistant** dem
 | `docs/` | Documentation |
 | `data/local/` | Sources et exports à usage restreint, ignorés par git |
 
-Pour lancer seulement l’API, utilisez `npm run dev:backend`, puis ouvrez `http://127.0.0.1:4178/api/workshop.json`.
+Pour lancer seulement l’API du kit, utilisez `npm run dev:backend`, puis ouvrez `http://127.0.0.1:4178/api/workshop.json`. Vite ne la démarre plus : le front ne la lit plus.
 
 ### Base de données et agents
 

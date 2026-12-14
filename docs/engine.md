@@ -124,7 +124,7 @@ Une date seule (`AAAA-MM-JJ`) vaut fin de journée UTC. En local, utilisez l'int
 - `engine.regime_run` : un calcul par exécution, avec le résultat JSON complet (signaux, dimensions, règles évaluées, segments, avertissements). `engine.regime_segment` : une ligne par segment.
 - `agent.get_regime(as_of)` : dernier calcul à `as_of` ou avant, avec un avertissement si ce calcul est plus ancien de deux jours ou plus. `status = no_data` s'il n'existe aucun calcul.
 - Outil MCP `get_regime` (serveur MCP et onglet Assistant), en version résumée par défaut ou complète (`detail = "full"`).
-- Onglet **Regime** du site : `GET /api/chat/regime?as_of=AAAA-MM-JJ`, protégé par l'identifiant de l'onglet Assistant (voir [chatbot.md](chatbot.md)).
+- Onglet **Regime** du site : `GET /api/chat/regime?as_of=AAAA-MM-JJ`, protégé par le cookie de session partagé avec le Desk et l'Assistant (voir [chatbot.md](chatbot.md)).
 
 ## Comparaison avec des vues de référence
 

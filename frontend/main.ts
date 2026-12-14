@@ -1,3 +1,5 @@
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
 import type { Issuer, WorkshopSnapshot } from "./types.ts"
 import { change, countryName, date, escape, label, quantity, webUrl } from "./format.ts"
 import { renderInvestment } from "./investment.ts"
@@ -84,7 +86,9 @@ function renderIssuer(issuer: Issuer) {
     </div>`
 }
 
-let unmountAssistant: (() => void) | undefined
+type ReactView = "dashboard" | "assistant"
+let mounted: { view: ReactView; unmount: () => void } | undefined
+let mounting: ReactView | undefined
 
 function setCurrentView(view: string) {
   document.querySelectorAll<HTMLElement>("nav [data-view]").forEach((item) => {
@@ -93,43 +97,68 @@ function setCurrentView(view: string) {
   })
 }
 
-// L'assistant (React + OpenUI, lourd) n'est chargé qu'à l'ouverture de son onglet.
-async function renderAssistant() {
-  document.title = "Workshop · Assistant"
-  setCurrentView("assistant")
-  if (unmountAssistant) return
-  content.innerHTML = '<p role="status">Loading assistant…</p>'
+function unmountReact() {
+  mounted?.unmount()
+  mounted = undefined
+  content.classList.remove("assistant", "dashboard")
+}
+
+// Le dashboard et l'assistant (React, OpenUI) ne sont chargés qu'à l'ouverture de leur onglet.
+async function renderReact(view: ReactView) {
+  document.title = view === "dashboard" ? "macroAdvisor · Rates desk" : "macroAdvisor · Assistant"
+  setCurrentView(view)
+  if (mounted?.view === view || mounting === view) return
+  unmountReact()
+  mounting = view
+  content.innerHTML = '<p role="status" class="loading-line">Loading…</p>'
   try {
-    const { mountAssistant } = await import("./assistant/mount.tsx")
-    if (location.hash !== "#assistant" || unmountAssistant) return
+    const unmount = view === "dashboard"
+      ? (await import("./dashboard/mount.tsx")).mountDashboard
+      : (await import("./assistant/mount.tsx")).mountAssistant
+    if (reactRoute() !== view) return
     content.innerHTML = ""
-    content.classList.add("assistant")
-    unmountAssistant = mountAssistant(content)
+    content.classList.add(view)
+    content.setAttribute("aria-busy", "false")
+    mounted = { view, unmount: unmount(content) }
   } catch {
-    content.innerHTML = '<h1>Assistant unavailable</h1><p role="alert">Could not load the assistant.</p>'
+    content.innerHTML = `<h1>Unavailable</h1><p role="alert">Could not load this page.</p>`
+  } finally {
+    mounting = undefined
   }
 }
 
-function renderRoute() {
+/** Le dashboard est la page d'accueil ; il porte aussi les liens d'invitation (#join/<jeton>). */
+function reactRoute(): ReactView | undefined {
   const route = location.hash.slice(1)
-  if (route === "assistant") return void renderAssistant()
-  if (unmountAssistant) {
-    unmountAssistant()
-    unmountAssistant = undefined
-    content.classList.remove("assistant")
-  }
-  if (route === "regime" || route.startsWith("regime?")) {
-    document.title = "Workshop · Regime"
+  if (route === "assistant") return "assistant"
+  if (route === "" || route === "dashboard" || route.startsWith("join/")) return "dashboard"
+  return undefined
+}
+
+function isRegimeRoute() {
+  const route = location.hash.slice(1)
+  return route === "regime" || route.startsWith("regime?")
+}
+
+function renderRoute() {
+  if (isRegimeRoute()) {
+    unmountReact()
+    document.title = "macroAdvisor · Regime"
     setCurrentView("regime")
-    return void renderRegime(content)
+    void renderRegime(content)
+    return
   }
+  const view = reactRoute()
+  if (view) return void renderReact(view)
+  unmountReact()
   if (!snapshot) return void load()
+  const route = location.hash.slice(1)
   const research = route === "research" || route.startsWith("research/")
-  const view = research ? "research" : "investment"
+  const page = research ? "research" : "investment"
   const issuer = research && snapshot.issuers.find((item) => route === `research/${encodeURIComponent(item.id)}`)
   const title = research ? "Research" : "Investment"
-  document.title = `Workshop · ${issuer ? issuer.name : title}`
-  setCurrentView(view)
+  document.title = `macroAdvisor · ${issuer ? issuer.name : title}`
+  setCurrentView(page)
 
   if (issuer) renderIssuer(issuer)
   else if (route.startsWith("research/")) {
@@ -139,7 +168,11 @@ function renderRoute() {
 }
 
 async function load() {
-  if (location.hash === "#assistant" || location.hash.startsWith("#regime")) {
+  if (isRegimeRoute()) {
+    renderRoute()
+    return
+  }
+  if (reactRoute()) {
     renderRoute()
     snapshot = await fetch(new URL("api/workshop.json", document.baseURI)).then((r) => r.ok ? r.json() as Promise<WorkshopSnapshot> : undefined).catch(() => undefined)
     return
@@ -161,6 +194,7 @@ async function load() {
 }
 
 addEventListener("hashchange", () => {
+  if (reactRoute() && mounted?.view === reactRoute()) return // navigation interne (lien d'invitation consommé)
   renderRoute()
   content.focus({ preventScroll: true })
   scrollTo(0, 0)

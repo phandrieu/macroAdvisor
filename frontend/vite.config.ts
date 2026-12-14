@@ -8,7 +8,7 @@ const repo = dirname(frontend)
 const apiPort = 4178
 const chatPort = Number(process.env.CHAT_PORT ?? 4179)
 
-// En dev, Vite lance l’API Python et lui transmet /api ; /api/chat va au serveur de chat (npm run chat).
+// En dev, Vite lance l’API Python et lui transmet /api ; /api/chat (chat, comptes, dashboard) va au serveur de chat (npm run chat).
 const pythonApi = (): Plugin => ({
   name: "python-api",
   apply: "serve",
@@ -29,7 +29,9 @@ export default defineConfig({
   plugins: [react(), pythonApi()],
   server: {
     proxy: {
-      "/api/chat": `http://127.0.0.1:${chatPort}`,
+      // changeOrigin: false garde l'en-tête Host du navigateur : server/auth.ts compare Origin et Host
+      // pour refuser les requêtes d'un autre site (Caddy fait de même en production).
+      "/api/chat": { target: `http://127.0.0.1:${chatPort}`, changeOrigin: false },
       "/api": `http://127.0.0.1:${apiPort}`,
     },
   },

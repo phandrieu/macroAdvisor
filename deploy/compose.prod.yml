@@ -60,10 +60,15 @@ services:
     environment:
       AGENT_DATABASE_URL: postgresql://macro_agent:${AGENT_DB_PASSWORD:?}@db:5432/macroadvisor
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}
-      CHAT_BASIC_AUTH_USER: ${CHAT_BASIC_AUTH_USER:?}
-      CHAT_BASIC_AUTH_PASSWORD: ${CHAT_BASIC_AUTH_PASSWORD:?}
+      # Comptes du site (server/auth.ts) : fichier dans le volume « accounts », hors de l'image.
+      ACCOUNTS_FILE: /app/data/accounts/accounts.json
+      PUBLIC_URL: https://macroadvisor.centrale.andrieu.pro
+      # Jeton du premier lien d'invitation, pris en compte tant qu'aucun compte n'existe (docs/auth.md).
+      AUTH_FIRST_INVITE: ${AUTH_FIRST_INVITE:-}
       CHAT_HOST: 0.0.0.0
       CHAT_PORT: "4179"
+    volumes:
+      - accounts:/app/data/accounts
     ports:
       - "127.0.0.1:4179:4179"
     depends_on:
@@ -76,3 +81,4 @@ services:
 
 volumes:
   pgdata:
+  accounts:

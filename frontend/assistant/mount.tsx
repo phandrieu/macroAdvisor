@@ -1,6 +1,7 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { Assistant } from "./Assistant.tsx"
+import "../dashboard/dashboard.css"
 
 /** Monte l'assistant dans `host` et renvoie la fonction de démontage. */
 export function mountAssistant(host: HTMLElement): () => void {

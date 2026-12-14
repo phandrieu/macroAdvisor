@@ -1,10 +1,9 @@
 // Onglet « Regime » : affiche le dernier régime calculé par le moteur (engine/, agent.get_regime).
-// Lecture via GET api/chat/regime, avec l'identifiant de l'onglet Assistant (même serveur, même mot de passe).
+// Lecture via GET api/chat/regime, avec le cookie de session partagé avec le Desk et l'Assistant.
 // Aucun calcul ici : le front montre les scores, les règles appliquées, les abstentions et les avertissements.
 
 import { escape } from "./format.ts"
 
-const STORAGE_KEY = "macroadvisor.chat.auth"
 const DIMENSIONS: Record<string, string> = {
   inflation: "Inflation", croissance: "Growth", credibilite_monetaire: "Monetary policy",
   credibilite_fiscale: "Fiscal credibility", liquidite_systeme: "System liquidity", risk_on_risk_off: "Risk on / off",
@@ -97,11 +96,6 @@ export function regimeHtml(data: Regime) {
 }
 
 export async function renderRegime(content: HTMLElement) {
-  const token = sessionStorage.getItem(STORAGE_KEY)
-  if (!token) {
-    content.innerHTML = '<div class="heading"><h1>Macro regime</h1></div><p>Sign in from the <a href="#assistant">Assistant</a> tab first: the regime is served by the same protected server.</p>'
-    return
-  }
   const params = new URLSearchParams(location.hash.split("?")[1] ?? "")
   const asOf = params.get("as_of") ?? ""
   content.setAttribute("aria-busy", "true")
@@ -109,9 +103,8 @@ export async function renderRegime(content: HTMLElement) {
   try {
     const url = new URL("api/chat/regime", document.baseURI)
     if (asOf) url.searchParams.set("as_of", asOf)
-    const res = await fetch(url, { headers: { Authorization: token } })
+    const res = await fetch(url)
     if (res.status === 401) {
-      sessionStorage.removeItem(STORAGE_KEY)
       content.innerHTML = '<h1>Macro regime</h1><p role="alert">Session expired: sign in again from the <a href="#assistant">Assistant</a> tab.</p>'
       return
     }

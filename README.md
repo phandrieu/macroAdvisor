@@ -47,6 +47,12 @@ Sur votre fork public, le propriétaire active **Actions**, puis choisit **GitHu
 
 Le job publie le dossier `dist/`. Son résultat contient le lien public. Les merges suivants dans `main` redéploient le front. GitHub Pages sert des fichiers statiques. Pendant le build, le backend génère `dist/api/workshop.json` avec la même structure que l’API locale. Le front lit ce fichier dans la démo publiée. Pour la soutenance, faites tourner en local les appels qui demandent une clé. Si vous publiez un scénario préenregistré, indiquez-le dans votre interface.
 
+## Déploiement sur notre serveur
+
+Chaque push sur `main` lance aussi **Déployer sur commercial.nuptialogos.fr** ([deploy-server.yml](.github/workflows/deploy-server.yml)). Le job lance les tests, construit `dist/`, l’envoie par rsync dans `/var/www/macroadvisor/releases/` puis fait pointer le lien `current` sur la nouvelle version. Le serveur garde les cinq dernières versions. Le site est servi sur <https://macroadvisor.centrale.andrieu.pro>.
+
+Le serveur ne contient que des fichiers statiques. Caddy les sert et gère seul les certificats HTTPS. Sa configuration de référence est dans [deploy/Caddyfile](deploy/Caddyfile). Le job se connecte avec l’utilisateur `deploy`, qui n’accepte que sa clé SSH dédiée. Cette clé et l’empreinte du serveur sont stockées dans les secrets du dépôt, `DEPLOY_SSH_KEY` et `DEPLOY_KNOWN_HOSTS`, et ne sont jamais versionnées. Le DNS de `macroadvisor.centrale.andrieu.pro` doit rester en « DNS only » chez Cloudflare.
+
 ## Soutenance de janvier
 
 Présentez votre projet sur un cas concret : le problème choisi, ce que vous avez construit, comment vérifier un résultat important et quel choix a le plus compté. Pour la séance de démarrage, visez un premier parcours utilisable et une PR qui permet de reprendre le travail.

@@ -1,0 +1,9 @@
+# Copie de référence de /etc/caddy/Caddyfile sur le serveur.
+# Caddy obtient et renouvelle seul les certificats Let's Encrypt.
+macroadvisor.centrale.andrieu.pro, commercial.nuptialogos.fr {
+	root * /var/www/macroadvisor/current
+	encode zstd gzip
+	file_server
+	@api path /api/*
+	header @api Cache-Control "no-cache"
+}

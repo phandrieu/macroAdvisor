@@ -19,7 +19,7 @@
     "db:setup": ".venv/bin/python -m db setup",
     "db:verify": ".venv/bin/python -m db verify",
     "db:agent-user": ".venv/bin/python -m db agent-user",
-    "db:test": ".venv/bin/python -m unittest test.test_db_integration -v",
+    "db:test": ".venv/bin/python -m unittest discover -s test -p test_db_integration.py -v",
     "db:docs": ".venv/bin/python -m db docs",
     "mcp": "node mcp/server.ts",
     "mcp:smoke": "node mcp/smoke.ts"

@@ -6,6 +6,7 @@
     python3 -m db setup                  migrate + load + verify
     python3 -m db agent-user             crée ou met à jour le login lecture seule des agents
     python3 -m db status                 migrations appliquées et volumes
+    python3 -m db docs                   régénère docs/database/schema.md
 """
 
 import argparse
@@ -83,13 +84,20 @@ def cmd_status(_args):
             print(f"{label:16} {conn.execute(query).fetchone()[0]}")
 
 
+def cmd_docs(_args):
+    from .docs import generate
+
+    with connect() as conn:
+        print(f"Écrit : {generate(conn)}")
+
+
 def main(argv=None):
     from .load import DEFAULT_DOCX, DEFAULT_XLSX
 
     parser = argparse.ArgumentParser(prog="python3 -m db", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name, func in (("migrate", cmd_migrate), ("load", cmd_load), ("verify", cmd_verify), ("setup", cmd_setup),
-                       ("agent-user", cmd_agent_user), ("status", cmd_status)):
+                       ("agent-user", cmd_agent_user), ("status", cmd_status), ("docs", cmd_docs)):
         p = sub.add_parser(name)
         p.add_argument("--xlsx", default=DEFAULT_XLSX)
         p.add_argument("--docx", default=DEFAULT_DOCX)

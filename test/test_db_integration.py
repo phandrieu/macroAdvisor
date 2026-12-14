@@ -137,6 +137,18 @@ class AgentRoleTests(unittest.TestCase):
                 conn.execute("UPDATE catalog.series SET remark = remark")
             conn.rollback()
 
+    def test_every_column_is_documented(self):
+        with connect() as conn:
+            missing = conn.execute(
+                """
+                SELECT n.nspname || '.' || c.relname || '.' || a.attname
+                FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname IN ('ref', 'catalog', 'obs', 'quant', 'review') AND c.relkind = 'r'
+                  AND a.attnum > 0 AND NOT a.attisdropped AND col_description(a.attrelid, a.attnum) IS NULL
+                """
+            ).fetchall()
+            self.assertEqual(missing, [], "Ajoutez un COMMENT ON COLUMN dans une migration")
+
     def test_agent_functions_answer_with_a_status(self):
         with connect() as conn:
             if conn.execute("SELECT count(*) FROM catalog.series").fetchone()[0] == 0:

@@ -9,6 +9,7 @@ Lisez le [README](README.md) et la [documentation](docs/README.md) avant de prop
 - Application : `npm ci`, puis `npm run dev`.
 - Base de données : `npm run db:up`, `npm run db:install`, puis `npm run db:setup` (voir [docs/database/README.md](docs/database/README.md)).
 - Serveur MCP pour les agents : voir [docs/agents.md](docs/agents.md).
+- Assistant (chat Claude) : `npm run chat`, voir [docs/chatbot.md](docs/chatbot.md).
 
 ## Tests : obligatoires, avant tout commit et tout déploiement
 
@@ -18,6 +19,7 @@ Aucun changement n'est terminé sans test.
    - Calcul, parseur ou règle de correspondance : test unitaire dans `test/` (Python, `unittest`) ou `mcp/*.test.ts` (`node:test`).
    - Schéma, fonction SQL, vue, droit d'accès : test d'intégration dans `test/test_db_integration.py`. Les tests créent leurs propres données dans une transaction annulée. Ils ne dépendent jamais du classeur confidentiel, puisque la CI ne l'a pas.
    - Outil ou garde-fou du serveur MCP : test dans `mcp/*.test.ts`, et contrôle de bout en bout dans `mcp/smoke.ts`.
+   - Serveur de chat (`server/`) : test dans `server/*.test.ts`, avec Claude et la base simulés. Les tests ne font jamais d'appel réel payant.
    - Correction de bug : d'abord un test qui échoue et reproduit le bug, ensuite la correction.
    - Tout calcul qui influence une réponse (valeur, surprise, révision, probabilité) a un test.
 2. **Avant chaque commit**, lancez et faites passer :
@@ -25,7 +27,7 @@ Aucun changement n'est terminé sans test.
    npm test            # tests unitaires Python et Node
    npm run build       # typage TypeScript et build
    ```
-   Si le changement touche `db/`, `mcp/` ou `test/test_db_integration.py`, lancez aussi, base démarrée :
+   Si le changement touche `db/`, `mcp/`, `server/` ou `test/test_db_integration.py`, lancez aussi, base démarrée :
    ```sh
    npm run db:test     # intégration PostgreSQL
    npm run db:verify   # aller-retour cellule par cellule avec le classeur (si chargé)
@@ -49,6 +51,7 @@ Un changement sans documentation n'est pas terminé. Mettez à jour les document
 | les règles point-in-time | [docs/database/point-in-time.md](docs/database/point-in-time.md) |
 | l'ingestion (`db/ingest/`), une route, une source, une clé d'API | [docs/database/ingestion.md](docs/database/ingestion.md) et `.env.example` |
 | le serveur MCP, les fonctions `agent.*`, les droits du rôle agent | [docs/agents.md](docs/agents.md) |
+| le chat (`server/chat.ts`, `frontend/assistant/`), le modèle, le prompt système | [docs/chatbot.md](docs/chatbot.md) |
 | une commande, un script npm, une variable d'environnement | [README.md](README.md) et `.env.example` |
 | ces consignes de travail | ce fichier |
 

@@ -189,3 +189,13 @@ td { color: var(--muted); }
   .book-table th, .book-table td { padding-inline: 8px; }
   .book-table tbody th { min-width: 112px; }
 }
+
+/* Assistant (frontend/assistant) : le chat occupe tout l’espace sous l’en-tête, sans faire défiler la page. */
+main.assistant { padding: 0; }
+.assistant-chat { position: fixed; inset: var(--masthead-bottom, 49px) 0 0 0; }
+.assistant-chat .openui-agent-container { height: 100%; } /* OpenUI prend 100vh par défaut */
+.assistant-login { max-width: 360px; margin: 48px auto; display: grid; gap: 12px; }
+.assistant-login label { display: grid; gap: 4px; color: var(--muted); }
+.assistant-login input { padding: 8px 10px; background: var(--chrome); color: var(--text); border: 1px solid var(--rule); border-radius: 4px; font: inherit; }
+.assistant-login [role="alert"] { color: var(--down); }
+.assistant-login button { justify-self: start; }

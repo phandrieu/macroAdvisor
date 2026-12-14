@@ -11,5 +11,6 @@
 | [database/ingestion.md](database/ingestion.md) | développeurs | Récupération des valeurs depuis les API publiques |
 | [database/point-in-time.md](database/point-in-time.md) | analystes, modélisation | Vintages, règles anti-fuite, ingestion |
 | [agents.md](agents.md) | utilisateurs d'agents | Serveur MCP, outils, interface SQL, sécurité |
+| [chatbot.md](chatbot.md) | développeurs, utilisateurs | Onglet Assistant : chat Claude + OpenUI, réglages, sécurité |
 | [../data/sources/README.md](../data/sources/README.md) | développeurs, analystes | Routes d'accès API testées des 22 séries |
 | [../data/research/README.md](../data/research/README.md) | tout le monde | Dictionnaire des CSV de recherche du kit |

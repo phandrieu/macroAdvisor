@@ -6,6 +6,7 @@ Le dépôt contient :
 
 - **une base PostgreSQL** qui stocke le catalogue des séries (producteurs, fournisseurs, droits d'usage, calendriers, révisions), toute la revue quantitative et la note de revue, et qui accueillera les valeurs des séries avec leurs vintages. Voir [docs/database/](docs/database/README.md) ;
 - **un serveur MCP** qui permet à un agent (Claude Code, Claude Desktop…) d'interroger cette base en lecture seule et point-in-time. Voir [docs/agents.md](docs/agents.md) ;
+- **un assistant** (onglet Assistant du site) : Claude Opus répond aux questions sur la base avec les mêmes outils, et OpenUI affiche ses réponses. Voir [docs/chatbot.md](docs/chatbot.md) ;
 - **le kit de l'atelier** : un tableau de bord d'exemple (Investment, Research) servi par une API Python sur un jeu de données de marché avec un portefeuille fictif.
 
 Toute la documentation est indexée dans [docs/README.md](docs/README.md). Les consignes de travail (tests et documentation obligatoires) sont dans [AGENTS.md](AGENTS.md).
@@ -45,11 +46,12 @@ Ouvrez l’adresse locale affichée par Vite. **Investment** compare le portefeu
 
 | Dossier | Rôle |
 | --- | --- |
-| `frontend/` | Navigation, tableau de bord, fiches émetteurs et types du JSON de l'API |
+| `frontend/` | Navigation, tableau de bord, fiches émetteurs, types du JSON de l'API, onglet Assistant (`frontend/assistant/`, React + OpenUI) |
 | `backend/` | API Python, validation des CSV, calcul des expositions et export JSON |
 | `data/research/` | Instantané CSV et dictionnaire |
 | `db/` | Migrations PostgreSQL, chargeur du classeur et de la note, vérification, génération de la documentation |
-| `mcp/` | Serveur MCP pour les agents et sa garde SQL |
+| `mcp/` | Serveur MCP pour les agents, outils de lecture partagés avec le chat, garde SQL |
+| `server/` | Serveur du chat de l'onglet Assistant (Claude + outils de `mcp/tools.ts`) |
 | `test/` | Tests Python (unitaires et intégration PostgreSQL) |
 | `docs/` | Documentation |
 | `data/local/` | Sources et exports à usage restreint, ignorés par git |
@@ -65,6 +67,8 @@ npm run db:install        # .venv et dépendances du chargeur
 npm run db:setup          # migrations, chargement des sources de data/local/sources/, vérification
 npm run db:agent-user     # login lecture seule pour les agents
 npm run mcp:smoke         # vérifie le serveur MCP
+npm run db:ingest         # valeurs depuis FRED, Eurostat, BCE… (clés dans .env)
+npm run chat              # serveur de l'onglet Assistant (ANTHROPIC_API_KEY, CHAT_BASIC_AUTH_* dans .env)
 ```
 
 Claude Code trouve le serveur MCP dans `.mcp.json`. Détails : [docs/database/README.md](docs/database/README.md) et [docs/agents.md](docs/agents.md).

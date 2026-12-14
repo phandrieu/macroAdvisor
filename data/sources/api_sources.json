@@ -1,0 +1,552 @@
+{
+  "description": "Accès API des 22 séries du tableau « Data Table - Fixed Income - ALL » (v2 et v3, mêmes codes). Une entrée par code D-XXXX.",
+  "teste_le": "2026-12-14",
+  "conventions": {
+    "statut_acces": "direct = la série du tableau elle-même ; substitut = série gratuite la plus proche, différente de la série du tableau ; aucun = pas d'accès gratuit compatible avec la licence",
+    "auth": "aucune, ou le nom de la variable d'environnement qui contient la clé",
+    "url": "les valeurs entre accolades sont des paramètres"
+  },
+  "series": [
+    {
+      "code": "D-0001",
+      "identifiant": "US-BLS-CPI-HEA-SA",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "BLS Public Data API v1",
+        "methode": "GET",
+        "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUSR0000SA0",
+        "auth": "aucune",
+        "format": "JSON",
+        "extraction": "Results.series[0].data[] : year, period (M01..M12), value",
+        "unite": "Indice (1982-84 = 100)",
+        "limites": "v1 : 25 requêtes par jour, 25 séries et 10 ans par requête"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "https://api.stlouisfed.org/fred/series/observations?series_id=CPIAUCSL&realtime_start={date}&realtime_end={date}&file_type=json&api_key={FRED_API_KEY}",
+        "auth": "FRED_API_KEY",
+        "remarque": "Valeur telle que connue à {date}. output_type=4 donne la première publication seule.",
+        "teste": true
+      },
+      "alternative": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL (sans clé, dernière version seulement)",
+      "test": "BLS v1 : M11 2026 = 337.196 ; FRED CPIAUCSL 2026-11-01 = 337.196 ; FRED API : vintage du 20/11/2026 = dernière obs. 2026-10 (337.476), conforme au calendrier. Révision saisonnière vérifiée : juin 2025 = 321.500 au 31/01/2026, 321.435 au 15/03/2026",
+      "licence": "Domaine public, citer le BLS"
+    },
+    {
+      "code": "D-0002",
+      "identifiant": "US-BLS-CPI-HEA-NSA",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "BLS Public Data API v1",
+        "methode": "GET",
+        "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0",
+        "auth": "aucune",
+        "format": "JSON",
+        "extraction": "Results.series[0].data[] : year, period, value",
+        "unite": "Indice (1982-84 = 100)",
+        "limites": "v1 : 25 requêtes par jour"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "FRED API, series_id=CPIAUCNS, mêmes paramètres que D-0001",
+        "auth": "FRED_API_KEY",
+        "remarque": "Série non révisée : les vintages servent surtout à dater la disponibilité.",
+        "teste": true
+      },
+      "alternative": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS",
+      "test": "BLS v1 : M11 2026 = 336.040, M10 2026 = 337.511 ; FRED API : juin 2025 = 322.561 au 31/01/2026 et au 15/03/2026 (série non révisée, confirmé)",
+      "licence": "Domaine public, citer le BLS"
+    },
+    {
+      "code": "D-0003",
+      "identifiant": "US-BLS-CPI-COR-SA",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "BLS Public Data API v1",
+        "methode": "GET",
+        "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUSR0000SA0L1E",
+        "auth": "aucune",
+        "format": "JSON",
+        "extraction": "Results.series[0].data[] : year, period, value",
+        "unite": "Indice (1982-84 = 100)",
+        "limites": "v1 : 25 requêtes par jour"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "FRED API, series_id=CPILFESL, mêmes paramètres que D-0001",
+        "auth": "FRED_API_KEY",
+        "teste": true
+      },
+      "alternative": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPILFESL",
+      "test": "BLS v1 : M11 2026 = 340.732, M10 2026 = 339.900 ; FRED API : juin 2025 = 327.600 au 31/01/2026, 327.658 au 15/03/2026 (révision saisonnière) ; vintage du 20/11/2026 : dernière obs. 2026-10 = 339.9",
+      "licence": "Domaine public, citer le BLS"
+    },
+    {
+      "code": "D-0004",
+      "identifiant": "US-BLS-CPI-COR-NSA",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "BLS Public Data API v1",
+        "methode": "GET",
+        "url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0L1E",
+        "auth": "aucune",
+        "format": "JSON",
+        "extraction": "Results.series[0].data[] : year, period, value",
+        "unite": "Indice (1982-84 = 100)",
+        "limites": "v1 : 25 requêtes par jour"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "FRED API, series_id=CPILFENS, mêmes paramètres que D-0001",
+        "auth": "FRED_API_KEY",
+        "teste": true
+      },
+      "alternative": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPILFENS",
+      "test": "BLS v1 : M11 2026 = 339.968, M10 2026 = 339.921 ; FRED API : juin 2025 = 328.364 au 31/01/2026 et au 15/03/2026 (non révisée) ; vintage du 20/11/2026 : dernière obs. 2026-10 = 339.921",
+      "licence": "Domaine public, citer le BLS"
+    },
+    {
+      "code": "D-0016",
+      "identifiant": "EZ-ESTAT-HICP-FLASH",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "Eurostat Statistics API (JSON-stat 2.0)",
+        "methode": "GET",
+        "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_fpd?geo=EA&coicop18=TOTAL&release=FLS&unit=RCH_A",
+        "auth": "aucune",
+        "format": "JSON-stat",
+        "extraction": "value{index} ; l'index se reconstruit avec id[] et size[] (dimension time)",
+        "unite": "% (taux de variation annuel). unit=I25 donne l'indice 2025 = 100",
+        "limites": "Aucune limite de débit publiée"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "La table prc_hicp_fpd contient elle-même la première publication (release=FLS) et le définitif (release=FIN)",
+        "auth": "aucune"
+      },
+      "alternative": "Aucune nécessaire",
+      "test": "FLS RCH_A : 2026-10 = 4.0, 2026-11 = 3.7 ; FLS I25 : 2026-11 = 104.15",
+      "licence": "Licence ouverte avec attribution, citer Eurostat",
+      "remarque": "Corrige le tableau : prc_hicp_fp (ECOICOP 1) s'arrête en décembre 2025. prc_hicp_fpd (ECOICOP 2, dimension coicop18) le remplace, de janvier 1996 à novembre 2026."
+    },
+    {
+      "code": "D-0017",
+      "identifiant": "EZ-ESTAT-HICP-FINAL",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "Eurostat Statistics API (JSON-stat 2.0)",
+        "methode": "GET",
+        "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_fpd?geo=EA&coicop18=TOTAL&release=FIN&unit=I25",
+        "auth": "aucune",
+        "format": "JSON-stat",
+        "extraction": "value{index}, dimension time",
+        "unite": "Indice (2025 = 100). unit=RCH_A donne le taux annuel",
+        "limites": "Aucune limite de débit publiée"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "prc_hicp_fpd, release=FIN = chiffre définitif tel que publié la première fois",
+        "auth": "aucune"
+      },
+      "alternative": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?geo=EA&coicop18=TOTAL&unit=I25 (dernière version)",
+      "test": "FIN I25 2026-10 = 104.80 (flash 104.77) ; FIN RCH_A 2026-10 = 4.0 ; minr I25 2026-10 = 104.80",
+      "licence": "Licence ouverte avec attribution, citer Eurostat",
+      "remarque": "Règle le point de la note de revue (L8 / AH8) : prc_hicp_minr et prc_hicp_fpd contiennent les deux unités, indice (I25) et taux (RCH_A). Le définitif de novembre 2026 n'est pas encore publié au 14/12/2026."
+    },
+    {
+      "code": "D-0154",
+      "identifiant": "US-BLS-NFP-P1",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "FRED API (ALFRED), première publication",
+        "methode": "GET",
+        "url": "https://api.stlouisfed.org/fred/series/observations?series_id=PAYEMS&output_type=4&realtime_start=1776-07-04&realtime_end=9999-12-31&file_type=json&api_key={FRED_API_KEY}",
+        "auth": "FRED_API_KEY",
+        "format": "JSON",
+        "extraction": "observations[] : date, value, realtime_start (date de publication)",
+        "unite": "Milliers d'emplois",
+        "limites": "FRED : 120 requêtes par minute"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "Même appel. Pour la variation P1 de la note de revue, prendre L(t) et L(t-1) dans le même vintage : realtime_start=realtime_end=date de publication de t",
+        "auth": "FRED_API_KEY",
+        "teste": true
+      },
+      "alternative": "https://api.bls.gov/publicAPI/v1/timeseries/data/CES0000000001 (sans clé, dernière version ; footnotes code P = préliminaire)",
+      "test": "FRED API output_type=4 (premières publications) : 2026-10 = 159293 publié le 06/11/2026 ; 2026-11 = 159209 publié le 04/12/2026. Vintage du 04/12/2026 : 2026-10 = 159215. BLS v1 : M11 2026 = 159209 (P)",
+      "licence": "Domaine public, citer le BLS. FRED : citer la source d'origine",
+      "remarque": "Variation P1 de novembre 2026 à vintage commun : 159209 − 159215 = −6 milliers. En mélangeant les vintages (159209 − 159293) on obtient −84 milliers : l'écart de 78 milliers est la révision d'octobre, comme l'écrit la note de revue."
+    },
+    {
+      "code": "D-0093",
+      "identifiant": "US-ISM-PMIMFG",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "FRED (Fed de Philadelphie, Manufacturing Business Outlook Survey)",
+        "methode": "GET",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GACDFSA066MSFRBPHI",
+        "auth": "aucune",
+        "format": "CSV",
+        "extraction": "colonnes observation_date, GACDFSA066MSFRBPHI",
+        "unite": "Indice de diffusion (solde, peut être négatif), corrigé des variations saisonnières",
+        "limites": "Aucune publiée pour fredgraph.csv"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "FRED API, series_id=GACDFSA066MSFRBPHI",
+        "auth": "FRED_API_KEY"
+      },
+      "alternative": "Aucune route gratuite pour l'ISM : FRED a retiré l'ISM en 2016 et l'ISM interdit le stockage sans accord écrit",
+      "test": "2026-10 = 20.9, 2026-11 = 6.3",
+      "licence": "Données protégées par le droit d'auteur, citation obligatoire (tag FRED « copyrighted: citation required »). Conditions détaillées de la Fed de Philadelphie à lire",
+      "remarque": "Substitut : enquête régionale (Philadelphie), échelle différente de l'ISM (solde centré sur 0, pas indice centré sur 50). Non comparable en niveau."
+    },
+    {
+      "code": "D-0253",
+      "identifiant": "US-FED-FFR",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "FRED (Federal Reserve Board)",
+        "methode": "GET",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFEDTARU,DFEDTARL",
+        "auth": "aucune",
+        "format": "CSV",
+        "extraction": "colonnes observation_date, DFEDTARU (borne haute), DFEDTARL (borne basse)",
+        "unite": "% par an",
+        "limites": "Aucune publiée pour fredgraph.csv"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "FRED API, series_id=DFEDTARU / DFEDTARL",
+        "auth": "FRED_API_KEY",
+        "remarque": "Décision non révisée : la date de valeur suffit. Avant le 16/12/2008 : cible unique DFEDTAR (rupture signalée par la note de revue)."
+      },
+      "alternative": "Federal Reserve Board, Data Download Program (fichiers, pas d'API)",
+      "test": "2026-12-13 : borne haute 4.25, borne basse 4.00 ; FRED API DFEDTARU 2026-12-13 = 4.25",
+      "licence": "Domaine public, citer le Board"
+    },
+    {
+      "code": "D-0263",
+      "identifiant": "EZ-BCE-DFR",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "ECB Data Portal (SDMX 2.1 REST)",
+        "methode": "GET",
+        "url": "https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?format=csvdata",
+        "auth": "aucune",
+        "format": "CSV (aussi jsondata, SDMX-ML)",
+        "extraction": "colonnes TIME_PERIOD, OBS_VALUE",
+        "unite": "% par an",
+        "limites": "Non précisées"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet : décision non révisée, datée par TIME_PERIOD",
+        "auth": "aucune"
+      },
+      "alternative": "Aucune nécessaire",
+      "test": "2026-12-14 = 2.5",
+      "licence": "Réutilisation libre, citer la BCE"
+    },
+    {
+      "code": "D-0264",
+      "identifiant": "EZ-BCE-ESTR",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "ECB Data Portal (SDMX 2.1 REST)",
+        "methode": "GET",
+        "url": "https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT?format=csvdata",
+        "auth": "aucune",
+        "format": "CSV",
+        "extraction": "colonnes TIME_PERIOD (date économique), OBS_VALUE, OBS_STATUS",
+        "unite": "% par an",
+        "limites": "Non précisées"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Une republication le jour même remplace la valeur ; garder OBS_STATUS et l'heure de récupération pour la tracer",
+        "auth": "aucune"
+      },
+      "alternative": "Aucune nécessaire",
+      "test": "2026-12-11 = 2.442 (OBS_STATUS A)",
+      "licence": "Réutilisation libre, citer la BCE"
+    },
+    {
+      "code": "D-0381",
+      "identifiant": "DE-EUREX-FGBL",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "Bundesbank Statistics API (SDMX REST)",
+        "methode": "GET",
+        "url": "https://api.statistiken.bundesbank.de/rest/data/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A?format=csv",
+        "auth": "aucune",
+        "format": "CSV séparé par « ; », virgule décimale, 8 lignes d'en-tête",
+        "extraction": "lignes date;valeur après l'en-tête",
+        "unite": "% (rendement à 10 ans dérivé de la courbe des titres fédéraux, coupon annuel)",
+        "limites": "Non précisées"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "BCE, courbe AAA zone euro : https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y?format=csvdata (pas uniquement allemande)",
+      "test": "2026-12-11 = 3.18 ; courbe AAA BCE 2026-12-10 = 3.20",
+      "licence": "Bundesbank (conditions de réutilisation des statistiques du SEBC) : réutilisation gratuite, y compris commerciale, à condition de citer la source et de ne pas modifier les données ni les métadonnées. Stockage et usage par une IA non mentionnés",
+      "remarque": "Substitut : un rendement de courbe en fin de journée, pas le prix du future Bund. Pas de roll ni de CTD, pas d'intraday. Le future reste sans accès gratuit (Eurex différé sans historique)."
+    },
+    {
+      "code": "D-0349",
+      "identifiant": "US-OTC-UST10Y",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "FRED (Federal Reserve Board, H.15)",
+        "methode": "GET",
+        "url": "https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&file_type=json&api_key={FRED_API_KEY}",
+        "auth": "FRED_API_KEY (sans clé : https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10)",
+        "format": "JSON",
+        "extraction": "observations[] : date, value (« . » = jour sans valeur)",
+        "unite": "% (rendement à maturité constante)",
+        "limites": "120 requêtes par minute"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "Voir D-0397. Aucun accès gratuit au titre on-the-run",
+      "test": "Voir D-0397",
+      "licence": "Domaine public, citation demandée (tag FRED de DGS10, lu le 14/12/2026)",
+      "remarque": "Substitut : courbe par constante (CMT), pas le titre on-the-run. Aucun accès gratuit au 10 ans OTR."
+    },
+    {
+      "code": "D-0396",
+      "identifiant": "US-CBOE-TNX",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "FRED (Federal Reserve Board, H.15)",
+        "methode": "GET",
+        "url": "https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&file_type=json&api_key={FRED_API_KEY}",
+        "auth": "FRED_API_KEY (sans clé : https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10)",
+        "format": "JSON",
+        "extraction": "observations[] : date, value (« . » = jour sans valeur)",
+        "unite": "% (rendement à maturité constante)",
+        "limites": "120 requêtes par minute"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "Fichier Cboe https://cdn.cboe.com/api/global/us_indices/daily_prices/TNX_History.csv (colonne TNX, 10 × rendement) : accessible sans clé mais exclu, voir licence. Yahoo (^TNX) exclu aussi",
+      "test": "2026-12-11 = 48.83 (4.883 %), Trésor CMT 10 ans le même jour = 4.88",
+      "licence": "Cboe (https://www.cboe.com/terms) : usage personnel non commercial, stockage, redistribution et usage commercial interdits sans accord écrit. Substitut DGS10 : Domaine public, citation demandée (tag FRED de DGS10, lu le 14/12/2026)",
+      "remarque": "Substitut : DGS10 suit le TNX à moins d'un point de base près (4.88 % contre 4.883 % le 11/12/2026), mais ce n'est pas l'indice du Cboe."
+    },
+    {
+      "code": "D-0397",
+      "identifiant": "US-UST-PAR10Y",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "FRED (Federal Reserve Board, H.15)",
+        "methode": "GET",
+        "url": "https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&file_type=json&api_key={FRED_API_KEY}",
+        "auth": "FRED_API_KEY (sans clé : https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10)",
+        "format": "JSON",
+        "extraction": "observations[] : date, value (« . » = jour sans valeur)",
+        "unite": "% (rendement à maturité constante)",
+        "limites": "120 requêtes par minute"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "CSV ou flux XML du Trésor (https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{annee}/all?type=daily_treasury_yield_curve&field_tdr_date_value={annee}&_format=csv, colonne « 10 Yr ») : même valeur, mais aucune condition de réutilisation trouvée sur home.treasury.gov",
+      "test": "CSV du Trésor : 12/10/2026 = 4.93, 12/11/2026 = 4.88 ; flux XML BC_10YEAR identique ; FRED DGS10 2026-12-10 = 4.93",
+      "licence": "Domaine public, citation demandée (tag FRED de DGS10, lu le 14/12/2026)"
+    },
+    {
+      "code": "D-0375",
+      "identifiant": "US-CBOT-ZN",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "FRED (Federal Reserve Board, H.15)",
+        "methode": "GET",
+        "url": "https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&file_type=json&api_key={FRED_API_KEY}",
+        "auth": "FRED_API_KEY (sans clé : https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10)",
+        "format": "JSON",
+        "extraction": "observations[] : date, value (« . » = jour sans valeur)",
+        "unite": "% (rendement à maturité constante)",
+        "limites": "120 requêtes par minute"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "Aucune route gratuite au prix du future : CME diffuse ses settlements sous licence ; Yahoo (ZN=F) est exclu",
+      "test": "Voir D-0397",
+      "licence": "Domaine public, citation demandée (tag FRED de DGS10, lu le 14/12/2026)",
+      "remarque": "Substitut : rendement, pas un prix de future. Pas de settlement, pas de roll, pas de DV01 contractuel."
+    },
+    {
+      "code": "D-0234",
+      "identifiant": "IT-CALC-BTPBUND10Y",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "ECB Data Portal, taux longs des critères de convergence (IRS)",
+        "methode": "GET",
+        "url": "https://data-api.ecb.europa.eu/service/data/IRS/M.IT+DE.L.L40.CI.0000.EUR.N.Z?format=csvdata",
+        "auth": "aucune",
+        "format": "CSV",
+        "extraction": "OBS_VALUE par REF_AREA (IT, DE) et TIME_PERIOD ; spread = (IT − DE) × 100",
+        "unite": "% par an en entrée, points de base pour le spread",
+        "limites": "Non précisées"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "Aucune route gratuite quotidienne pour le BTP 10 ans",
+      "test": "2026-11 : IT = 4.497, DE = 3.293, spread = 120.4 pb",
+      "licence": "Réutilisation libre, citer la BCE",
+      "remarque": "Substitut mensuel (moyennes du mois), pas le spread quotidien du tableau. Variable de marché dérivée, pas une prime de crédit."
+    },
+    {
+      "code": "D-0189",
+      "identifiant": "US-NYFED-ACMTP10Y",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "Fed de New York, fichier Excel",
+        "methode": "GET",
+        "url": "https://www.newyorkfed.org/medialibrary/media/research/data_indicators/ACMTermPremium.xls",
+        "auth": "aucune",
+        "format": "XLS (environ 10 Mo), feuilles « ACM Daily » et « ACM Monthly »",
+        "extraction": "feuille ACM Daily, colonnes DATE (JJ-Mmm-AAAA) et ACMTP10",
+        "unite": "% (points de pourcentage)",
+        "limites": "Fichier complet à chaque appel"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Le fichier est remplacé à chaque mise à jour ; archiver chaque téléchargement daté pour reconstituer des vintages",
+        "auth": "aucune"
+      },
+      "alternative": "Aucune",
+      "test": "ACM Daily 10-Dec-2026 = 0.596 ; historique depuis le 14-Jun-1961",
+      "licence": "Réutilisation libre, mêmes conditions en cas de redistribution",
+      "remarque": "Lecture en Python : la bibliothèque standard ne lit pas le .xls ; il faut xlrd ou une conversion."
+    },
+    {
+      "code": "D-0152",
+      "identifiant": "US-ATLFED-GDPNOW",
+      "statut_acces": "direct",
+      "route": {
+        "fournisseur": "Fed d'Atlanta, fichier Excel GDPNow",
+        "methode": "GET",
+        "url": "https://www.atlantafed.org/-/media/Project/Atlanta/FRBA/Documents/research-and-data/data/gdpnow/GDPTrackingModelDataAndForecasts.xlsx",
+        "auth": "aucune",
+        "format": "XLSX",
+        "extraction": "feuille TrackingArchives : une ligne par mise à jour (Forecast Date, Quarter being forecasted, composantes) ; feuille TrackRecord : dernière prévision avant l'advance du BEA",
+        "unite": "% (variation trimestrielle annualisée du PIB réel)",
+        "limites": "Fichier complet à chaque appel"
+      },
+      "vintages": {
+        "disponible": true,
+        "route": "FRED API, series_id=GDPNOW, realtime_start/realtime_end : une valeur par mise à jour du modèle. Aussi la feuille TrackingArchives du fichier Excel",
+        "auth": "FRED_API_KEY",
+        "teste": true
+      },
+      "alternative": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDPNOW (une valeur par trimestre seulement)",
+      "test": "TrackRecord T3 2026 : prévision 3.272, advance BEA 3.370 ; FRED GDPNOW 2026-10-01 = 1.508 ; FRED API, mises à jour pour T4 2026 : 18/11 = 3.209, 25/11 = 2.902, 01/12 = 3.104, 08/12 = 1.608, 09/12 = 1.508",
+      "licence": "Usage personnel et éducatif, sans profit commercial, citer la Fed d'Atlanta (tag FRED « copyrighted: citation required »)",
+      "remarque": "Règle le point de la note de revue (AE21) : sur TrackRecord, T3 2011 à T3 2026 (61 trimestres), MAE = 0,76 point et RMSE = 1,15 point. Le 1,15 du tableau est donc un RMSE. En direct seulement (T2 2014 à T3 2026, 50 trimestres) : MAE = 0,78, RMSE = 1,19."
+    },
+    {
+      "code": "D-0075",
+      "identifiant": "GLOBAL-ICE-BRENT",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "FRED (EIA, Brent spot Europe FOB)",
+        "methode": "GET",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU",
+        "auth": "aucune",
+        "format": "CSV",
+        "extraction": "colonnes observation_date, DCOILBRENTEU",
+        "unite": "USD par baril",
+        "limites": "Aucune publiée pour fredgraph.csv"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "EIA API v2 (clé gratuite) pour la même série ; le future ICE reste sous licence",
+      "test": "2026-12-08 = 101.36",
+      "licence": "Domaine public, citation demandée (tag FRED de DCOILBRENTEU, source EIA)",
+      "remarque": "Substitut : prix spot quotidien, pas le future front-month. Pas de roll."
+    },
+    {
+      "code": "D-0395",
+      "identifiant": "GLOBAL-NYMEX-BRENT",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "FRED (EIA, Brent spot Europe FOB)",
+        "methode": "GET",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU",
+        "auth": "aucune",
+        "format": "CSV",
+        "extraction": "colonnes observation_date, DCOILBRENTEU",
+        "unite": "USD par baril",
+        "limites": "Voir D-0075"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "Yahoo (BZ=F) exclu : collecte automatisée interdite",
+      "test": "Voir D-0075",
+      "licence": "Domaine public, citation demandée (tag FRED de DCOILBRENTEU, source EIA)",
+      "remarque": "Même substitut que D-0075 : ces deux lignes ne font plus qu'une série, ce qui rejoint la note de revue (pas une deuxième innovation indépendante)."
+    },
+    {
+      "code": "D-0133",
+      "identifiant": "DE-ZEW-SENTIMENT",
+      "statut_acces": "substitut",
+      "route": {
+        "fournisseur": "Eurostat, enquêtes de conjoncture de la Commission (ESI)",
+        "methode": "GET",
+        "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/ei_bssi_m_r2?geo=DE&indic=BS-ESI-I&s_adj=SA",
+        "auth": "aucune",
+        "format": "JSON-stat",
+        "extraction": "value{index}, dimension time",
+        "unite": "Indice (moyenne de long terme = 100), corrigé des variations saisonnières",
+        "limites": "Aucune limite de débit publiée"
+      },
+      "vintages": {
+        "disponible": false,
+        "route": "Sans objet",
+        "auth": "aucune"
+      },
+      "alternative": "Aucune route gratuite pour le ZEW (pas d'API, conditions non trouvées)",
+      "test": "DE : 2026-10 = 94.1, 2026-11 = 94.5",
+      "licence": "Licence ouverte avec attribution, citer Eurostat et la Commission",
+      "remarque": "Substitut de nature différente : entreprises et ménages, pas experts financiers comme le ZEW. À traiter comme une autre série, pas comme un équivalent."
+    }
+  ],
+  "fred_api": {
+    "base": "https://api.stlouisfed.org/fred",
+    "auth": "FRED_API_KEY (paramètre api_key), file_type=json",
+    "limites": "120 requêtes par minute",
+    "appels": {
+      "valeur_a_une_date": "series/observations?series_id={id}&realtime_start={date}&realtime_end={date}",
+      "premiere_publication": "series/observations?series_id={id}&output_type=4&realtime_start=1776-07-04&realtime_end=9999-12-31",
+      "dates_de_publication": "series/vintagedates?series_id={id}",
+      "metadonnees": "series?series_id={id}"
+    },
+    "test": "Testé le 14/12/2026 sur CPIAUCSL, CPIAUCNS, CPILFESL, CPILFENS, PAYEMS, GDPNOW, DFEDTARU : HTTP 200. Tags de licence lus via series/tags"
+  }
+}

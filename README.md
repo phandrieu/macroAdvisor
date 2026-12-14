@@ -6,6 +6,7 @@ Le dépôt contient :
 
 - **une base PostgreSQL** qui stocke le catalogue des séries (producteurs, fournisseurs, droits d'usage, calendriers, révisions), toute la revue quantitative et la note de revue, et qui accueillera les valeurs des séries avec leurs vintages. Voir [docs/database/](docs/database/README.md) ;
 - **un serveur MCP** qui permet à un agent (Claude Code, Claude Desktop…) d'interroger cette base en lecture seule et point-in-time. Voir [docs/agents.md](docs/agents.md) ;
+- **un moteur de régime macro** (onglet Regime du site) : à partir des données point-in-time, il classe les États-Unis et la zone euro dans un régime, dit pourquoi et en déduit une vue de −4 à +4 par segment obligataire. Les règles sont écrites dans un fichier relisible. Voir [docs/engine.md](docs/engine.md) ;
 - **un assistant** (onglet Assistant du site) : Claude Opus répond aux questions sur la base avec les mêmes outils, et OpenUI affiche ses réponses. Voir [docs/chatbot.md](docs/chatbot.md) ;
 - **le kit de l'atelier** : un tableau de bord d'exemple (Investment, Research) servi par une API Python sur un jeu de données de marché avec un portefeuille fictif.
 
@@ -50,6 +51,7 @@ Ouvrez l’adresse locale affichée par Vite. **Investment** compare le portefeu
 | `backend/` | API Python, validation des CSV, calcul des expositions et export JSON |
 | `data/research/` | Instantané CSV et dictionnaire |
 | `db/` | Migrations PostgreSQL, chargeur du classeur et de la note, vérification, génération de la documentation |
+| `engine/` | Moteur de régime : règles (`rules.toml`), signaux, évaluation, entrées publiques, stockage des calculs |
 | `mcp/` | Serveur MCP pour les agents, outils de lecture partagés avec le chat, garde SQL |
 | `server/` | Serveur du chat de l'onglet Assistant (Claude + outils de `mcp/tools.ts`) |
 | `deploy/` | Production : Compose, Dockerfiles, Caddyfile, scripts serveur |
@@ -69,6 +71,8 @@ npm run db:setup          # migrations, chargement des sources de data/local/sou
 npm run db:agent-user     # login lecture seule pour les agents
 npm run mcp:smoke         # vérifie le serveur MCP
 npm run db:ingest         # valeurs depuis FRED, Eurostat, BCE… (clés dans .env)
+.venv/bin/python -m engine ingest   # entrées publiques du moteur (taux neutres, point mort…)
+.venv/bin/python -m engine run      # régime du jour, enregistré dans engine.regime_run
 npm run chat              # serveur de l'onglet Assistant (ANTHROPIC_API_KEY, CHAT_BASIC_AUTH_* dans .env)
 ```
 
@@ -105,7 +109,7 @@ Le classeur de revue quantitative et la note de revue sont des pièces internes.
 
 Le seul déploiement est **Déployer sur macroadvisor.centrale.andrieu.pro** ([deploy-server.yml](.github/workflows/deploy-server.yml)). Il n'y a pas de déploiement sur GitHub Pages. Le workflow se lance à chaque push sur `main` ou à la main (**Actions → Run workflow**), et seulement si les tests passent.
 
-Il met à jour, sur le serveur, trois services Docker ([deploy/compose.prod.yml](deploy/compose.prod.yml)) : la base PostgreSQL, le chat de l'onglet Assistant et l'ingestion des API, relancée toutes les 6 heures. Il publie ensuite le front statique. Caddy sert le front, transmet `/api/chat*` au chat et gère seul les certificats HTTPS ([deploy/Caddyfile](deploy/Caddyfile)). Aucun port de la base ou du chat n'est public. Le chat demande un mot de passe, car la base contient la revue interne.
+Il met à jour, sur le serveur, quatre services Docker ([deploy/compose.prod.yml](deploy/compose.prod.yml)) : la base PostgreSQL, le chat de l'onglet Assistant, l'ingestion des API et le moteur de régime, ces deux derniers relancés toutes les 6 heures. Il publie ensuite le front statique. Caddy sert le front, transmet `/api/chat*` au chat et gère seul les certificats HTTPS ([deploy/Caddyfile](deploy/Caddyfile)). Aucun port de la base ou du chat n'est public. Le chat demande un mot de passe, car la base contient la revue interne.
 
 Le site est servi sur <https://macroadvisor.centrale.andrieu.pro>. Les clés (FRED, Bonds API, Claude) et les mots de passe sont dans les secrets du dépôt et ne sont jamais versionnés. Le job se connecte avec l'utilisateur `deploy`, qui n'accepte que sa clé SSH dédiée (`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`). Le DNS de `macroadvisor.centrale.andrieu.pro` doit rester en « DNS only » chez Cloudflare.
 

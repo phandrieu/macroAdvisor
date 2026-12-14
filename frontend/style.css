@@ -199,3 +199,16 @@ main.assistant { padding: 0; }
 .assistant-login input { padding: 8px 10px; background: var(--chrome); color: var(--text); border: 1px solid var(--rule); border-radius: 4px; font: inherit; }
 .assistant-login [role="alert"] { color: var(--down); }
 .assistant-login button { justify-self: start; }
+
+/* Regime (frontend/regime.ts) : deux zones côte à côte, puis les vues par segment avec leur justification. */
+.regime-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 21px; margin-bottom: 21px; }
+.regime-grid .panel + .panel { border-left: 1px solid var(--rule); padding-left: 21px; }
+.regime-label { font-size: clamp(18px, 2vw, 24px); font-weight: 600; }
+.regime-segments li { grid-template-columns: minmax(104px, 1.25fr) minmax(44px, 1fr) 40px minmax(0, 2.5fr); }
+.regime-why { overflow-wrap: anywhere; color: var(--text); }
+@media (max-width: 640px) {
+  .regime-grid { grid-template-columns: minmax(0, 1fr); }
+  .regime-grid .panel + .panel { border-left: 0; padding-left: 0; border-top: 1px solid var(--rule); padding-top: 10px; }
+  .regime-segments li { grid-template-columns: minmax(96px, 1fr) minmax(44px, 1fr) 36px; }
+  .regime-segments .regime-why { grid-column: 1 / -1; }
+}

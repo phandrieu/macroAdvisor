@@ -205,7 +205,7 @@ class AgentRoleTests(unittest.TestCase):
                 """
                 SELECT n.nspname || '.' || c.relname || '.' || a.attname
                 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname IN ('ref', 'catalog', 'obs', 'quant', 'review') AND c.relkind = 'r'
+                WHERE n.nspname IN ('ref', 'catalog', 'obs', 'quant', 'review', 'engine') AND c.relkind = 'r'
                   AND a.attnum > 0 AND NOT a.attisdropped AND col_description(a.attrelid, a.attnum) IS NULL
                 """
             ).fetchall()
@@ -309,6 +309,88 @@ class IngestTests(FixtureSeriesCase):
         last_error = self.cur.fetchone()[0]
         self.assertIn("HTTP 500", last_error)
         self.assertNotIn("cle-secrete-de-test", last_error)
+
+
+@unittest.skipUnless(AVAILABLE, "PostgreSQL non joignable ou psycopg absent")
+class EngineTests(FixtureSeriesCase):
+    """Moteur de régime : entrées publiques point-in-time, lecture du catalogue, résultats et interface agents."""
+
+    def ingest_input(self, code, body, now):
+        import datetime as dt
+        import os
+
+        from engine import inputs
+
+        os.environ.setdefault("FRED_API_KEY", "test")
+        status, added, message = inputs.ingest_one(
+            self.conn, inputs.by_code()[code], fetch=lambda url, params, headers: (200, "application/json", body),
+            now=dt.datetime.fromisoformat(now), force=True)
+        self.assertEqual(status, "ok", message)
+        return added
+
+    def test_public_input_is_point_in_time_and_idempotent(self):
+        import json
+
+        body = json.dumps({"observations": [{"date": "2026-12-09", "value": "2.2"}]}).encode()
+        self.assertEqual(self.ingest_input("GDPC1MDLR", body, "2026-12-14T12:00:00+00:00"), 1)
+        self.assertEqual(self.ingest_input("GDPC1MDLR", body, "2026-12-15T12:00:00+00:00"), 0)
+        # Projection publiée le 9 décembre à 14 h (New York) : inconnue à 18 h UTC, connue à 20 h UTC.
+        self.cur.execute("SELECT count(*) FROM engine.input_as_of('GDPC1MDLR', '2026-12-09T18:00:00+00:00')")
+        self.assertEqual(self.cur.fetchone()[0], 0)
+        self.cur.execute("SELECT value FROM engine.input_as_of('GDPC1MDLR', '2026-12-09T20:00:00+00:00')")
+        self.assertEqual(float(self.cur.fetchone()[0]), 2.2)
+        # Une valeur modifiée chez le producteur ajoute une correction, sans écraser l'ancienne.
+        fixed = json.dumps({"observations": [{"date": "2026-12-09", "value": "2.3"}]}).encode()
+        self.assertEqual(self.ingest_input("GDPC1MDLR", fixed, "2026-12-16T12:00:00+00:00"), 1)
+        self.cur.execute("SELECT value FROM engine.input_as_of('GDPC1MDLR', '2026-12-15T00:00:00+00:00')")
+        self.assertEqual(float(self.cur.fetchone()[0]), 2.2)
+        self.cur.execute("SELECT publication_type FROM engine.input_observation WHERE input_code = 'GDPC1MDLR' ORDER BY available_at DESC LIMIT 1")
+        self.assertEqual(self.cur.fetchone()[0], "correction")
+
+    def test_engine_reads_the_catalogue_as_known_at_as_of(self):
+        import datetime as dt
+
+        from engine.store import make_fetch
+
+        self.vintage("2026-10-02 12:30+00", "p1", {"2026-08-01": 159000, "2026-09-01": 159150})
+        self.vintage("2026-11-06 13:30+00", "p1", {"2026-09-01": 159120, "2026-10-01": 159200})
+        utc = dt.timezone.utc
+        before = make_fetch(self.conn, dt.datetime(2026, 10, 15, tzinfo=utc))("D-9999")
+        self.assertEqual([o.value for o in before.observations], [159000, 159150])
+        after = make_fetch(self.conn, dt.datetime(2026, 11, 7, tzinfo=utc))("D-9999")
+        self.assertEqual([o.value for o in after.observations], [159000, 159120, 159200])
+        self.assertIn("error", make_fetch(self.conn, dt.datetime(2026, 11, 7, tzinfo=utc))("input:INCONNUE").info)
+
+    def test_run_is_stored_and_served_to_agents(self):
+        import datetime as dt
+
+        from engine import compute, load_rules
+        from engine.signals import Fetched
+        from engine.store import comparison, save_references, save_run
+
+        rules = load_rules()
+        as_of = dt.datetime(1901, 6, 17, 23, 59, tzinfo=dt.timezone.utc)  # date sans calcul réel possible
+        result = compute(rules, lambda code: Fetched([], {}), as_of)        # aucune donnée : tout s'abstient
+        run_id = save_run(self.conn, result, "test")
+        self.cur.execute("SELECT count(*), count(*) FILTER (WHERE status = 'blank') FROM engine.regime_segment WHERE run_id = %s", (run_id,))
+        self.assertEqual(self.cur.fetchone(), (len(rules["segments"]["active"]) + len(rules["segments"]["blank"]),
+                                               len(rules["segments"]["blank"])))
+        save_references(self.conn, "Référence de test", as_of.date(), [{"segment": "us_duration", "score": 0}])
+        rows = comparison(self.conn, "Référence de test", as_of.date())
+        self.assertEqual(rows[0][0], "us_duration")
+        self.assertIsNone(rows[0][3])                                          # le moteur s'abstient
+
+        self.cur.execute("SET LOCAL ROLE macro_agent_ro")
+        self.cur.execute("SELECT agent.get_regime('1901-06-20T00:00:00+00:00')")
+        served = self.cur.fetchone()[0]
+        self.assertEqual(served["status"], "ok")
+        self.assertEqual(served["run_id"], run_id)
+        self.assertTrue(any("jours avant" in w for w in served["warnings"]))    # calcul plus ancien que la date demandée
+        self.assertEqual(served["comparison"][0]["segment"], "us_duration")
+        self.cur.execute("SELECT agent.get_regime('1901-06-01T00:00:00+00:00')->>'status'")
+        self.assertEqual(self.cur.fetchone()[0], "no_data")
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.cur.execute("DELETE FROM engine.regime_run")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Met à jour la pile Docker de production (base, chat, ingestion) sur le serveur.
+# Met à jour la pile Docker de production (base, chat, ingestion, moteur de régime) sur le serveur.
 # Lancé par deploy-server.yml, en tant que « deploy », après l'envoi du code dans $APP_DIR.
 # Idempotent : on peut le relancer à la main. Voir docs/deployment.md.
 set -euo pipefail
@@ -40,8 +40,8 @@ else
   echo "Absentes de $SOURCES_DIR : catalogue et revue non chargés, l'ingestion n'a pas de séries (docs/deployment.md)." >&2
 fi
 
-echo "== Chat et ingestion"
-compose up -d --wait --remove-orphans chat ingest
+echo "== Chat, ingestion et moteur de régime"
+compose up -d --wait --remove-orphans chat ingest engine
 curl -fsS --retry 5 --retry-delay 2 --retry-all-errors http://127.0.0.1:4179/api/health
 echo
 compose ps

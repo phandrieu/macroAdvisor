@@ -51,7 +51,8 @@ Node 24 ou plus récent est nécessaire : le serveur est en TypeScript, exécut�
 | `get_revisions` | Toutes les publications d'une période de référence | `series`, `period` |
 | `get_surprises` | Surprise S = A − C⁻ (première publication moins dernier consensus avant publication) | `series`, `start`, `end` |
 | `get_review_item` | Un élément de revue : F001…, Q001…, RR001…, AD01…, SYST-…, V01…, document | `id` |
-| `describe_schema` | Tables, colonnes, types et commentaires. À consulter avant `run_sql` | `schema`, `table` |
+| `get_regime` | Dernier régime calculé par le moteur ([engine.md](engine.md)) à `as_of` ou avant : étiquette par zone, dimensions et momentum, signaux (valeur, unité, source, disponibilité), règles appliquées ou indéterminées, vue de −4 à +4 par segment, avertissements, comparaison avec les vues de référence du même jour. `status = no_data` sans calcul. L'agent explique le résultat et donne les arguments contraires, sans modifier un score | `as_of`, `detail` (`summary` par défaut, `full`) |
+| `describe_schema` | Tables, colonnes, types et commentaires. À consulter avant `run_sql` | `schema` (dont `engine`), `table` |
 | `run_sql` | Requête de lecture libre (SELECT, WITH, VALUES, TABLE, EXPLAIN) | `sql` |
 
 Également disponibles :
@@ -74,6 +75,8 @@ Chaque réponse est un JSON. Les fonctions renvoient un `status` (`ok`, `not_fou
 | `agent.get_surprises(text, start, end)` | Surprises |
 | `agent.review_item(text)` | Élément de revue |
 | `agent.series_warnings(series_id)` | Avertissements d'une série |
+| `agent.get_regime(as_of)` | Dernier régime calculé à `as_of` ou avant (JSON complet) |
+| `engine.input_as_of(code, as_of)` | Valeurs d'une entrée publique du moteur connues à `as_of` |
 | `agent.series` (vue) | Une ligne par série, colonnes à plat |
 | `agent.schema_guide` (vue) | Tables et colonnes de tous les schémas, avec leurs commentaires |
 
@@ -89,7 +92,7 @@ Le login a `search_path = agent, public`, ce qui permet d'écrire `SELECT overvi
 
 Plusieurs couches indépendantes :
 
-1. **Rôle** `macro_agent_ro` (NOLOGIN) : uniquement `USAGE` et `SELECT` sur les schémas `ref`, `catalog`, `obs`, `quant`, `review` et `agent` (privilèges par défaut compris pour les futures tables), et `EXECUTE` sur les fonctions `obs.*` et `agent.*`. Aucun droit d'écriture. Le test `test_agent_role_cannot_write` le vérifie.
+1. **Rôle** `macro_agent_ro` (NOLOGIN) : uniquement `USAGE` et `SELECT` sur les schémas `ref`, `catalog`, `obs`, `quant`, `review`, `agent` et `engine` (privilèges par défaut compris pour les futures tables), et `EXECUTE` sur les fonctions `obs.*`, `agent.*` et `engine.input_as_of`. Aucun droit d'écriture : les calculs du moteur sont écrits par `python -m engine`, avec le login d'administration. Le test `test_agent_role_cannot_write` le vérifie.
 2. **Login** `macro_agent` (créé par `npm run db:agent-user`) : membre de ce rôle, avec `default_transaction_read_only = on`, `statement_timeout = 5s` et `idle_in_transaction_session_timeout = 30s`.
 3. **Serveur MCP** : chaque appel s'exécute dans `BEGIN READ ONLY`, avec `SET LOCAL statement_timeout = '5s'` et `SET LOCAL ROLE macro_agent_ro`. Les sorties sont limitées à 500 lignes et 60 000 caractères. Au-delà, le plus grand tableau de la réponse est coupé par lignes entières, et `truncated` indique ce qui reste. Le JSON reste toujours valide (`mcp/tools.test.ts`).
 4. **Garde SQL** ([`mcp/sql-guard.ts`](../mcp/sql-guard.ts), testée par `mcp/sql-guard.test.ts`) : `run_sql` n'accepte qu'une seule instruction de lecture. Elle refuse `;`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `FOR UPDATE` et `FOR SHARE`, `EXPLAIN ANALYZE` et les fonctions dangereuses (lecture de fichiers, objets larges, `dblink`, `pg_sleep`, `set_config`, arrêt de sessions, rechargement de configuration). La garde est une protection supplémentaire. La vraie barrière reste le rôle en lecture seule.

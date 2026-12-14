@@ -24,7 +24,7 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 
 const { tools } = await client.listTools();
 console.log(`outils : ${tools.map((t) => t.name).join(', ')}`);
-assert.equal(tools.length, 10);
+assert.equal(tools.length, 11);
 
 assert.equal((await call('overview')).payload.series_count, 22);
 assert.equal((await call('search', { query: 'settlement exécutable' })).payload.status, 'ok');
@@ -36,6 +36,8 @@ assert.ok(['ok', 'no_data'].includes((await call('get_revisions', { series: 'D-0
 assert.ok(['ok', 'no_data'].includes((await call('get_surprises', { series: 'D-0001' })).payload.status));
 assert.equal((await call('get_review_item', { id: 'F001' })).payload.status, 'ok');
 assert.equal((await call('describe_schema', { schema: 'obs', table: 'vintage' })).payload.status, 'ok');
+assert.equal((await call('describe_schema', { schema: 'engine', table: 'regime_run' })).payload.status, 'ok');
+assert.ok(['ok', 'no_data'].includes((await call('get_regime', { as_of: '2026-06-17T23:59:59Z' })).payload.status));
 assert.equal((await call('run_sql', { sql: 'SELECT code, unit_code FROM agent.series ORDER BY code LIMIT 3' })).payload.row_count, 3);
 assert.equal((await call('run_sql', { sql: 'DELETE FROM catalog.series' })).payload.status, 'rejected');
 const write = await call('run_sql', { sql: "SELECT * FROM (VALUES (1)) v WHERE pg_catalog.current_setting('transaction_read_only') = 'on'" });

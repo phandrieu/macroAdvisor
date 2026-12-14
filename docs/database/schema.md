@@ -73,6 +73,13 @@ Légende des colonnes : **PK** clé primaire, **FK** clé étrangère, **NN** no
 - [`agent` — Interface agents](#schéma-agent)
   - [`agent.schema_guide`](#agentschema_guide) (vue)
   - [`agent.series`](#agentseries) (vue)
+- [`engine` — Moteur de régime](#schéma-engine)
+  - [`engine.input_observation`](#engineinput_observation)
+  - [`engine.input_series`](#engineinput_series)
+  - [`engine.reference_view`](#enginereference_view)
+  - [`engine.regime_run`](#engineregime_run)
+  - [`engine.regime_segment`](#engineregime_segment)
+  - [`engine.v_reference_comparison`](#enginev_reference_comparison) (vue)
 - [Types énumérés](#types-énumérés)
 - [Fonctions](#fonctions)
 
@@ -2160,6 +2167,196 @@ Vue. Une ligne par série, colonnes utiles à un agent : identité, unité, cale
 | `last_available_at` | `timestamp with time zone` |  |  |
 | `warnings` | `text[]` |  |  |
 
+## Schéma `engine`
+
+Moteur de régime macro : entrées publiques hors catalogue, régimes calculés, vues par segment, vues de référence.
+
+```mermaid
+erDiagram
+  engine_input_observation {
+    text input_code PK, FK
+    date period_start PK
+    date period_end
+    numeric value
+    timestamp_with_time_zone available_at PK
+    ref_publication_type publication_type
+    boolean is_reconstructed
+    timestamp_with_time_zone retrieved_at
+    text note
+  }
+  engine_input_series {
+    text input_code PK
+    text label
+    text zone FK
+    text unit
+    text producer
+    text source_url
+    text licence
+    boolean model_based
+    text purpose
+    timestamp_with_time_zone last_run_at
+    timestamp_with_time_zone last_success_at
+    text last_error
+  }
+  engine_reference_view {
+    text source PK
+    date as_of PK
+    text segment PK
+    text horizon PK
+    numeric score
+    text note
+    timestamp_with_time_zone loaded_at
+  }
+  engine_regime_run {
+    bigint run_id PK
+    timestamp_with_time_zone as_of
+    timestamp_with_time_zone computed_at
+    text rules_version
+    text code_version
+    text label_us
+    text label_ez
+    jsonb result
+  }
+  engine_regime_segment {
+    bigint run_id PK, FK
+    text segment PK
+    text zone
+    smallint score
+    text status
+    jsonb applied
+  }
+  ref_geo_zone {
+    external see_other_schema
+  }
+  ref_geo_zone ||--o{ engine_input_series : "zone"
+  engine_input_series ||--o{ engine_input_observation : "input_code"
+  engine_regime_run ||--o{ engine_regime_segment : "run_id"
+```
+
+### `engine.input_observation`
+
+Valeur d'une entrée publique pour une période, avec l'instant où elle est devenue disponible. Une révision ajoute une ligne : rien n'est écrasé.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `input_code` | `text` | PK FK NN | Entrée concernée. |
+| `period_start` | `date` | PK NN | Début de la période de référence (trimestre pour un taux neutre, date de réunion pour une projection du FOMC). |
+| `period_end` | `date` | NN | Fin de la période de référence. |
+| `value` | `numeric` | NN | Valeur, dans l'unité de engine.input_series.unit. |
+| `available_at` | `timestamp with time zone` | PK NN | Instant où la valeur est devenue publique (date ALFRED, calendrier de publication, ou heure de récupération pour une correction). |
+| `publication_type` | `ref.publication_type` | NN défaut `'standard'::ref.publication_type` | standard, ou correction quand la valeur a changé chez le producteur. |
+| `is_reconstructed` | `boolean` | NN défaut `false` | true si la date de disponibilité est reconstituée (historique chargé après coup), pas captée en direct. |
+| `retrieved_at` | `timestamp with time zone` | NN défaut `now()` | Instant de récupération. |
+| `note` | `text` |  | Remarque (ancienne valeur en cas de correction…). |
+
+Contraintes et index :
+
+- `CHECK ((period_end >= period_start))`
+- `FOREIGN KEY (input_code) REFERENCES engine.input_series(input_code) ON DELETE CASCADE`
+- `PRIMARY KEY (input_code, period_start, available_at)`
+
+### `engine.input_series`
+
+Entrée publique du moteur hors catalogue des 22 séries. Déclarée dans engine/inputs.py, recopiée à chaque ingestion.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `input_code` | `text` | PK NN | Code de l'entrée, tel qu'il apparaît dans engine/rules.toml après « input: » (ex. T10YIE, HLW_RSTAR_US). |
+| `label` | `text` | NN | Ce que mesure l'entrée. |
+| `zone` | `text` | FK NN | Zone couverte. |
+| `unit` | `text` | NN | Unité des valeurs stockées. |
+| `producer` | `text` | NN | Producteur de la donnée (BLS, FOMC, Fed de New York…). |
+| `source_url` | `text` | NN | URL interrogée, sans clé d'API. |
+| `licence` | `text` | NN | Conditions de réutilisation lues chez le producteur. |
+| `model_based` | `boolean` | NN | true si la valeur est l'estimation d'un modèle (taux neutre, croissance potentielle) plutôt qu'une observation. |
+| `purpose` | `text` | NN | Rôle dans le moteur (seuil, signal…). |
+| `last_run_at` | `timestamp with time zone` |  | Dernière tentative d'ingestion. |
+| `last_success_at` | `timestamp with time zone` |  | Dernière ingestion réussie. |
+| `last_error` | `text` |  | Message de la dernière erreur, NULL après un succès. |
+
+Contraintes et index :
+
+- `CHECK ((input_code ~ '^[A-Z0-9_]+$'::text))`
+- `FOREIGN KEY (zone) REFERENCES ref.geo_zone(code)`
+- `PRIMARY KEY (input_code)`
+
+### `engine.reference_view`
+
+Vue publiée par un tiers (ex. Amundi, 17 juin 2026), chargée depuis data/local/ pour comparer le moteur. Jamais utilisée comme résultat.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `source` | `text` | PK NN | Auteur et document de la vue. |
+| `as_of` | `date` | PK NN | Date des données de la vue de référence. |
+| `segment` | `text` | PK NN | Segment du moteur correspondant. |
+| `horizon` | `text` | PK NN défaut `'actuelle'::text` | actuelle, ou horizon annoncé (ex. S2 2026). |
+| `score` | `numeric` | NN | Vue de −4 à +4. |
+| `note` | `text` |  | Libellé d'origine ou précision. |
+| `loaded_at` | `timestamp with time zone` | NN défaut `now()` | Instant du chargement. |
+
+Contraintes et index :
+
+- `CHECK (((score >= ('-4'::integer)::numeric) AND (score <= (4)::numeric)))`
+- `PRIMARY KEY (source, as_of, segment, horizon)`
+
+### `engine.regime_run`
+
+Un calcul du régime à une date de décision as_of, avec toute l'information connue à cette date.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `run_id` | `bigint` | PK NN | Identifiant du calcul. |
+| `as_of` | `timestamp with time zone` | NN | Date de décision : seules les valeurs disponibles à cet instant sont lues. |
+| `computed_at` | `timestamp with time zone` | NN défaut `now()` | Instant du calcul. |
+| `rules_version` | `text` | NN | Version de engine/rules.toml utilisée. |
+| `code_version` | `text` |  | Commit git du code, s'il est connu. |
+| `label_us` | `text` |  | Étiquette composite des États-Unis (quadrant, tags, dimensions abstenues). |
+| `label_ez` | `text` |  | Étiquette composite de la zone euro. |
+| `result` | `jsonb` | NN | Résultat complet : signaux (valeur, unité, source, disponibilité), dimensions, règles évaluées, segments, avertissements. |
+
+Contraintes et index :
+
+- `PRIMARY KEY (run_id)`
+- `CREATE INDEX regime_run_as_of_idx ON engine.regime_run USING btree (as_of DESC, computed_at DESC)`
+
+### `engine.regime_segment`
+
+Vue d'un segment obligataire pour un calcul, sur l'échelle −4..+4 d'Amundi.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `run_id` | `bigint` | PK FK NN | Calcul concerné. |
+| `segment` | `text` | PK NN | Segment (us_duration, eu_periphery…), défini dans engine/rules.toml. |
+| `zone` | `text` | NN | Zone du segment. |
+| `score` | `smallint` |  | Vue de −4 à +4 ; NULL si le moteur s'abstient ou si le segment n'a pas encore de données. |
+| `status` | `text` | NN | ok, partial (une règle indéterminée), abstain (aucune règle calculable) ou blank (données à ajouter). |
+| `applied` | `jsonb` | NN défaut `'[]'::jsonb` | Règles retenues avec leur effet, leur chaîne causale et leur justification. |
+
+Contraintes et index :
+
+- `CHECK (((score >= '-4'::integer) AND (score <= 4)))`
+- `CHECK ((status = ANY (ARRAY['ok'::text, 'partial'::text, 'abstain'::text, 'blank'::text])))`
+- `CHECK (((score IS NULL) = (status = ANY (ARRAY['abstain'::text, 'blank'::text]))))`
+- `FOREIGN KEY (run_id) REFERENCES engine.regime_run(run_id) ON DELETE CASCADE`
+- `PRIMARY KEY (run_id, segment)`
+
+### `engine.v_reference_comparison`
+
+Vue. Vue de référence face au dernier calcul du moteur au même jour : différence de score par segment (contrôle, pas validation).
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `source` | `text` |  |  |
+| `as_of` | `date` |  |  |
+| `segment` | `text` |  |  |
+| `horizon` | `text` |  |  |
+| `reference_score` | `numeric` |  |  |
+| `engine_score` | `smallint` |  |  |
+| `engine_status` | `text` |  |  |
+| `difference` | `numeric` |  |  |
+| `run_id` | `bigint` |  |  |
+| `engine_as_of` | `timestamp with time zone` |  |  |
+
 ## Types énumérés
 
 | Type | Valeurs | Description |
@@ -2193,6 +2390,7 @@ Vue. Une ligne par série, colonnes utiles à un agent : identité, unité, cale
 | `agent.describe_series(p_ref text)` | `jsonb` | Fiche complète d'une série en JSON : catalogue, révisions, fournisseur et droits, codes, liens, relations, cellules à vérifier, constats de revue, résultats liés, route d'ingestion et valeurs stockées. |
 | `agent.describe_series_catalog(p_ref text)` | `jsonb` | Partie catalogue et revue de la fiche série (appelée par agent.describe_series). |
 | `agent.get_observations(p_ref text, p_as_of timestamp with time zone, p_start date, p_end date, p_limit integer)` | `jsonb` | Valeurs point-in-time d'une série (les plus récentes d'abord), avec unité, quote_type, vintage et avertissements. status = no_data si rien n'était connu à as_of. |
+| `agent.get_regime(p_as_of timestamp with time zone)` | `jsonb` | Dernier régime calculé à p_as_of ou avant : étiquette par zone, dimensions, signaux, règles et vues par segment, avertissements, comparaison avec les vues de référence du même jour. |
 | `agent.get_revisions(p_ref text, p_period date)` | `jsonb` | Toutes les publications successives d'une même période (première estimation, révisions, republications). |
 | `agent.get_surprises(p_ref text, p_start date, p_end date)` | `jsonb` | Surprises par rapport au consensus pré-annonce pour une série. |
 | `agent.overview()` | `jsonb` | Point de départ d'un agent : contenu de la base, mode d'emploi des fonctions, volumes, erreurs certaines, questions ouvertes, résultats envisagés. |
@@ -2201,4 +2399,5 @@ Vue. Une ligne par série, colonnes utiles à un agent : identité, unité, cale
 | `agent.search(p_query text, p_limit integer)` | `TABLE(kind text, key text, title text, snippet text, rank real, match_mode text)` | Recherche plein texte (français, accents ignorés, syntaxe web : "mots exacts", OR, -exclu) dans le catalogue, la revue et la note. Cherche d'abord tous les termes, puis n'importe lequel si rien ne correspond (match_mode). Ouvrir ensuite un résultat avec agent.describe_series ou agent.review_item. |
 | `agent.search_tsquery(p_tsq tsquery, p_limit integer)` | `TABLE(kind text, key text, title text, snippet text, rank real)` | Recherche plein texte à partir d'une tsquery déjà construite. Utiliser agent.search. |
 | `agent.series_warnings(p_series_id integer)` | `text[]` | Avertissements à rappeler avant d'utiliser une série : droits, accès, nature de la valeur, révisions, cellules à vérifier. |
+| `engine.input_as_of(p_input_code text, p_as_of timestamp with time zone)` | `TABLE(period_start date, period_end date, value numeric, available_at timestamp with time zone, is_reconstructed boolean)` | Valeurs d'une entrée publique connues à p_as_of : pour chaque période, la dernière valeur disponible avant ou à p_as_of. |
 | `obs.observations_as_of(p_series_id integer, p_as_of timestamp with time zone)` | `TABLE(period_start date, period_end date, observed_at timestamp with time zone, value numeric, unit_code text, quote_type ref.quote_type, missing_reason text, vintage_id bigint, available_at timestamp with time zone, release_stage ref.release_stage, publication_type ref.publication_type)` | Valeurs connues à l'instant p_as_of : pour chaque période, le dernier vintage disponible avant ou à p_as_of. |

@@ -35,6 +35,7 @@ Ouvrez l'onglet **Assistant**, connectez-vous, posez une question. Le serveur de
 | `GET /api/health` | aucune | Supervision : `{"status":"ok"}`. |
 | `GET /api/chat/session` | Basic | Vérifie l'identifiant. Le formulaire de l'onglet l'appelle avant d'ouvrir le chat. |
 | `POST /api/chat` | Basic | Corps AG-UI `{ threadId, runId, messages }`, messages au format OpenAI. Réponse en flux SSE AG-UI. |
+| `GET /api/chat/regime?as_of=AAAA-MM-JJ` | Basic | Dernier régime calculé par le moteur à cette date ou avant (outil `get_regime`, détail complet). Une date seule vaut fin de journée UTC ; sans `as_of`, maintenant. Sert l'onglet **Regime**. |
 
 Le 401 n'envoie pas d'en-tête `WWW-Authenticate`, pour que le navigateur n'ouvre pas sa propre fenêtre de connexion. L'identifiant est gardé dans `sessionStorage` : il disparaît à la fermeture de l'onglet. La comparaison se fait en temps constant.
 
@@ -57,12 +58,13 @@ Au plus 3 questions sont traitées en même temps ; au-delà, le serveur répond
 | Repli serveur | `fallbacks: "default"` (bêta `server-side-fallback-2026-07-01`) | Si Opus refuse une demande, l'API la rejoue sur le modèle de repli prévu pour ce motif. Un refus restant est signalé à l'utilisateur. |
 | Cache de prompt | `cache_control` sur le prompt système | Le prompt système (consignes et bibliothèque OpenUI) pèse environ 14 000 jetons et ne change qu'avec la date du jour. Il est mis en cache. |
 
-Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, communes avec le serveur MCP, puis les règles du chat (`CHAT_RULES` dans `server/chat.ts` : citer série, période, date de publication et unité, recopier les avertissements, ne rien inventer), puis la grammaire OpenUI générée par `openuiChatLibrary.prompt()`. La date du jour est ajoutée dans un bloc séparé, après le point de cache.
+Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, communes avec le serveur MCP (dont la consigne de passer par `get_regime` pour le régime et de ne jamais en modifier un score), puis les règles du chat (`CHAT_RULES` dans `server/chat.ts` : citer série, période, date de publication et unité, recopier les avertissements, ne rien inventer), puis la grammaire OpenUI générée par `openuiChatLibrary.prompt()`. La date du jour est ajoutée dans un bloc séparé, après le point de cache.
 
 ## Front
 
 - `frontend/assistant/Assistant.tsx` : formulaire de connexion, puis `<AgentInterface>` d'OpenUI, avec `fetchLLM`, `agUIAdapter` et `openAIMessageFormat`, et la bibliothèque de composants `openuiChatLibrary`. Si un appel renvoie 401, l'identifiant est oublié et le formulaire revient.
 - `frontend/assistant/mount.tsx` : monte et démonte React dans `#content`.
+- `frontend/regime.ts` : onglet **Regime**. Il lit `api/chat/regime` avec l'identifiant gardé par l'onglet Assistant (sinon, il invite à s'y connecter) et affiche les étiquettes, dimensions, vues par segment, règles, abstentions et avertissements, sans aucun calcul. Testé par `frontend/regime.test.ts`.
 - `frontend/main.ts` charge ce module par `import()` à l'ouverture de `#assistant`. React et OpenUI (environ 770 ko compressés) ne pèsent donc pas sur les onglets Investment et Research.
 
 OpenUI (`@openuidev/*`, licence MIT) fonctionne ici sans le service Thesys : aucune donnée ne part vers Thesys. Le script `postinstall` de `@openuidev/lang-core` envoie de la télémétrie. Il n'est pas autorisé dans `allowScripts`, donc npm ne le lance pas. Pour une installation sans ce garde-fou, exportez `OPENUI_TELEMETRY_DISABLED=1`.

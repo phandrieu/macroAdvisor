@@ -11,9 +11,11 @@ flowchart LR
     subgraph Docker["Docker : deploy/compose.prod.yml"]
       Chat -- "macro_agent<br/>lecture seule" --> DB[("db<br/>PostgreSQL 18")]
       Ingest["ingest<br/>toutes les 6 h"] -- "macro" --> DB
+      Engine["engine<br/>toutes les 6 h"] -- "macro" --> DB
     end
   end
   Ingest -- HTTPS --> APIs["FRED, Eurostat, BCE,<br/>Bundesbank, NY Fed, Bonds API"]
+  Engine -- HTTPS --> APIs
   Chat -- HTTPS --> Claude["API Claude"]
 ```
 
@@ -22,9 +24,9 @@ flowchart LR
 1. Job `tests` ([tests.yml](../.github/workflows/tests.yml)) : application, base, documentation.
 2. Job `deploy` :
    1. `npm ci`, puis `npm run build` : construit `dist/`.
-   2. Envoie par rsync le code serveur (`db/`, `mcp/`, `server/`, `deploy/`, `package*.json`, `.dockerignore`) dans `/srv/macroadvisor/app/`.
+   2. Envoie par rsync le code serveur (`db/`, `engine/`, `mcp/`, `server/`, `deploy/`, `package*.json`, `.dockerignore`) dans `/srv/macroadvisor/app/`.
    3. Écrit `/srv/macroadvisor/.env` (mode 600) à partir des secrets du dépôt. Les valeurs passent par l'entrée standard de SSH : elles n'apparaissent ni dans les journaux, ni dans la ligne de commande sur le serveur.
-   4. Lance [deploy/server-update.sh](../deploy/server-update.sh) sur le serveur. Le script construit les images, démarre la base, applique les migrations et met à jour le login lecture seule. Il charge les pièces internes si elles ont changé, puis démarre `chat` et `ingest` et vérifie `/api/health`.
+   4. Lance [deploy/server-update.sh](../deploy/server-update.sh) sur le serveur. Le script construit les images, démarre la base, applique les migrations et met à jour le login lecture seule. Il charge les pièces internes si elles ont changé, puis démarre `chat`, `ingest` et `engine` et vérifie `/api/health`.
    5. Publie le front dans `/var/www/macroadvisor/releases/` et bascule le lien `current`. Le serveur garde les cinq dernières versions.
    6. Vérifie le site en HTTPS. `/api/workshop.json` et `/api/health` doivent répondre, et `/api/chat/session` doit renvoyer 401 sans mot de passe.
 
@@ -37,6 +39,7 @@ Le front n'est publié qu'après le démarrage du chat : l'onglet Assistant n'ap
 | `db` | `postgres:18.7` | Base de production, volume `pgdata`. Aucun port publié. |
 | `chat` | [deploy/chat.Dockerfile](../deploy/chat.Dockerfile) | [server/chat.ts](../server/chat.ts), sur `127.0.0.1:4179` seulement. Se connecte en `macro_agent` (lecture seule). |
 | `ingest` | [deploy/db-tools.Dockerfile](../deploy/db-tools.Dockerfile) | `python -m db ingest --every 6` : une passe au démarrage, puis toutes les 6 heures. Les routes à quota (Bonds API, ACM) ont leur propre intervalle minimal (voir [database/ingestion.md](database/ingestion.md)). |
+| `engine` | même image | `python -m engine cycle --every 6` : entrées publiques du moteur (taux neutres, point mort, population active), puis calcul du régime du jour dans `engine.regime_run`, toutes les 6 heures. Voir [engine.md](engine.md). |
 | `tools` | même image | Commandes ponctuelles (`migrate`, `load`, `verify`, `agent-user`), lancées par `server-update.sh`. |
 
 Les images ne contiennent ni secret ni pièce interne : [.dockerignore](../.dockerignore) exclut `.env`, `data/local/`, `node_modules/` et `.venv/`. Les pièces internes sont montées en lecture seule dans `tools`, uniquement pour le chargement. L'image du chat installe ses dépendances avec `--ignore-scripts`, ce qui empêche la télémétrie d'OpenUI.
@@ -95,6 +98,8 @@ $c logs -f --tail 100 chat              # journaux du chat
 $c logs --tail 50 ingest                # dernière passe d'ingestion
 $c run --rm tools python -m db status   # migrations et volumes
 $c run --rm tools python -m db ingest --series D-0154 --force   # forcer une série
+$c logs --tail 50 engine                # dernier régime calculé
+$c run --rm tools python -m engine run --as-of 2026-06-17       # régime à une date passée
 bash deploy/server-update.sh            # rejouer la mise à jour
 ```
 

@@ -1,6 +1,7 @@
 import type { Issuer, WorkshopSnapshot } from "./types.ts"
 import { change, countryName, date, escape, label, quantity, webUrl } from "./format.ts"
 import { renderInvestment } from "./investment.ts"
+import { renderRegime } from "./regime.ts"
 import { connectTable, issuerLink, metric } from "./view.ts"
 
 const content = document.querySelector<HTMLElement>("#content")!
@@ -117,6 +118,11 @@ function renderRoute() {
     unmountAssistant = undefined
     content.classList.remove("assistant")
   }
+  if (route === "regime" || route.startsWith("regime?")) {
+    document.title = "Workshop · Regime"
+    setCurrentView("regime")
+    return void renderRegime(content)
+  }
   if (!snapshot) return void load()
   const research = route === "research" || route.startsWith("research/")
   const view = research ? "research" : "investment"
@@ -133,7 +139,7 @@ function renderRoute() {
 }
 
 async function load() {
-  if (location.hash === "#assistant") {
+  if (location.hash === "#assistant" || location.hash.startsWith("#regime")) {
     renderRoute()
     snapshot = await fetch(new URL("api/workshop.json", document.baseURI)).then((r) => r.ok ? r.json() as Promise<WorkshopSnapshot> : undefined).catch(() => undefined)
     return

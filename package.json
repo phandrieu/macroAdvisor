@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite --config frontend/vite.config.ts",
     "typecheck": "tsc -p frontend && tsc -p mcp && tsc -p server",
-    "test": "python3 -m unittest discover -s test && node --test 'mcp/*.test.ts' 'server/*.test.ts'",
+    "test": "python3 -m unittest discover -s test && node --test 'mcp/*.test.ts' 'server/*.test.ts' 'frontend/*.test.ts'",
     "build": "npm run typecheck && vite build --config frontend/vite.config.ts && python3 -m backend --export",
     "preview": "vite preview --config frontend/vite.config.ts",
     "dev:backend": "python3 -m backend",

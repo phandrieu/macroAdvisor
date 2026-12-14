@@ -54,6 +54,29 @@ test('health est public, le chat exige le mot de passe', async () => {
   assert.equal((await fetch(`${base}/api/chat/session`, { headers: { authorization: auth } })).status, 200);
 });
 
+test('régime : mot de passe exigé, as_of validé, résultat de agent.get_regime renvoyé tel quel', async () => {
+  assert.equal((await fetch(`${base}/api/chat/regime`)).status, 401);
+  assert.equal((await fetch(`${base}/api/chat/regime?as_of=hier`, { headers: { authorization: auth } })).status, 400);
+  const seen: unknown[][] = [];
+  const regimeDb = {
+    callJson: async (sql: string, params: unknown[]) => { seen.push([sql, params]); return { status: 'ok', segments: [{ segment: 'us_duration', score: 1 }] }; },
+    readOnly: async () => ({}), pool: {},
+  } as unknown as Db;
+  const regimeServer = createChatServer({ streamTurn: scripted, db: regimeDb, credentials });
+  await new Promise<void>((resolve) => regimeServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (regimeServer.address() as AddressInfo).port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/chat/regime?as_of=2026-06-17`, { headers: { authorization: auth } });
+    assert.equal(res.status, 200);
+    const body = await res.json() as { segments: { score: number }[] };
+    assert.equal(body.segments[0].score, 1);
+    assert.match(String(seen[0][0]), /agent\.get_regime/);
+    assert.deepEqual(seen[0][1], ['2026-06-17T23:59:59Z']);   // une date = fin de journée UTC
+  } finally {
+    regimeServer.close();
+  }
+});
+
 test('corps invalide : 400 sans appeler Claude', async () => {
   const before = calls.length;
   const res = await fetch(`${base}/api/chat`, { method: 'POST', headers: { authorization: auth }, body: '{"messages":"x"}' });

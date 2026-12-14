@@ -19,6 +19,10 @@ function renderResearch(data: WorkshopSnapshot) {
     .sort((a, b) => countryName(a).localeCompare(countryName(b), "en-GB"))
   content.innerHTML = `
     <div class="heading"><div><h1 id="universe-title">Research</h1><p>${data.issuers.length} issuers · Financial Modeling Prep</p></div></div>
+    ${import.meta.env.DEV ? `<p class="muted">
+      <a href="/api/tn.csv">Download TN=F CSV ↓</a> · Ultra 10-Year U.S. Treasury Note Futures
+      · Daily, 1 year · Prices in points, volume in contracts · Yahoo Finance
+    </p>` : ""}
     <section aria-labelledby="universe-title">
       <div class="filters">
         <label>Issuer<input id="search" type="search" placeholder="Name, ticker or ISIN" autocomplete="off"></label>

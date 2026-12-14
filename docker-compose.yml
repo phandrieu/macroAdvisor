@@ -1,0 +1,23 @@
+# Base PostgreSQL locale du Rate Strategist.
+# Démarrage : npm run db:up (ou docker compose up -d db). Données persistées dans le volume pgdata.
+# Identifiants de développement uniquement : changez-les via .env pour tout autre usage.
+services:
+  db:
+    image: postgres:18.7
+    container_name: macroadvisor-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-macroadvisor}
+      POSTGRES_USER: ${POSTGRES_USER:-macro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-macro_dev}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

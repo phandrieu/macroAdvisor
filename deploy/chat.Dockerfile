@@ -7,6 +7,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY mcp/ mcp/
 COPY server/ server/
+# Validation des ISIN, partagée avec le front (server/portfolios.ts l'importe).
+COPY frontend/portfolio/isin.ts frontend/portfolio/isin.ts
 # Dossier du volume des comptes : un volume neuf reprend ce propriétaire, donc node peut y écrire.
 RUN mkdir -p /app/data/accounts && chown node:node /app/data/accounts
 USER node

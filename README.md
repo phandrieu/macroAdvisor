@@ -52,6 +52,7 @@ Ouvrez l’adresse locale affichée par Vite. **Investment** compare le portefeu
 | `db/` | Migrations PostgreSQL, chargeur du classeur et de la note, vérification, génération de la documentation |
 | `mcp/` | Serveur MCP pour les agents, outils de lecture partagés avec le chat, garde SQL |
 | `server/` | Serveur du chat de l'onglet Assistant (Claude + outils de `mcp/tools.ts`) |
+| `deploy/` | Production : Compose, Dockerfiles, Caddyfile, scripts serveur |
 | `test/` | Tests Python (unitaires et intégration PostgreSQL) |
 | `docs/` | Documentation |
 | `data/local/` | Sources et exports à usage restreint, ignorés par git |
@@ -102,16 +103,13 @@ Le classeur de revue quantitative et la note de revue sont des pièces internes.
 
 ## Déploiement
 
-Le seul déploiement est **Déployer sur macroadvisor.centrale.andrieu.pro** ([deploy-server.yml](.github/workflows/deploy-server.yml)). Il n'y a pas de déploiement sur GitHub Pages. Le workflow se lance à chaque push sur `main` ou à la main (**Actions → Run workflow**).
+Le seul déploiement est **Déployer sur macroadvisor.centrale.andrieu.pro** ([deploy-server.yml](.github/workflows/deploy-server.yml)). Il n'y a pas de déploiement sur GitHub Pages. Le workflow se lance à chaque push sur `main` ou à la main (**Actions → Run workflow**), et seulement si les tests passent.
 
-1. Le job `tests` ([tests.yml](.github/workflows/tests.yml)) doit réussir : application, base de données, documentation.
-2. Le job `deploy` construit alors `dist/`. Pendant le build, le backend génère `dist/api/workshop.json` avec la même structure que l'API locale, et le front lit ce fichier sur le site publié.
-3. Il envoie `dist/` par rsync dans `/var/www/macroadvisor/releases/`, puis fait pointer le lien `current` sur la nouvelle version. Le serveur garde les cinq dernières versions.
-4. Il vérifie que le site répond.
+Il met à jour, sur le serveur, trois services Docker ([deploy/compose.prod.yml](deploy/compose.prod.yml)) : la base PostgreSQL, le chat de l'onglet Assistant et l'ingestion des API, relancée toutes les 6 heures. Il publie ensuite le front statique. Caddy sert le front, transmet `/api/chat*` au chat et gère seul les certificats HTTPS ([deploy/Caddyfile](deploy/Caddyfile)). Aucun port de la base ou du chat n'est public. Le chat demande un mot de passe, car la base contient la revue interne.
 
-Le site est servi sur <https://macroadvisor.centrale.andrieu.pro>. Seul le front statique est publié : la base PostgreSQL et le serveur MCP tournent en local. Pour la soutenance, faites tourner en local les appels qui demandent une clé. Si vous publiez un scénario préenregistré, indiquez-le dans votre interface.
+Le site est servi sur <https://macroadvisor.centrale.andrieu.pro>. Les clés (FRED, Bonds API, Claude) et les mots de passe sont dans les secrets du dépôt et ne sont jamais versionnés. Le job se connecte avec l'utilisateur `deploy`, qui n'accepte que sa clé SSH dédiée (`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`). Le DNS de `macroadvisor.centrale.andrieu.pro` doit rester en « DNS only » chez Cloudflare.
 
-Le serveur ne contient que des fichiers statiques. Caddy les sert et gère seul les certificats HTTPS. Sa configuration de référence est dans [deploy/Caddyfile](deploy/Caddyfile). Le job se connecte avec l’utilisateur `deploy`, qui n’accepte que sa clé SSH dédiée. Cette clé et l’empreinte du serveur sont stockées dans les secrets du dépôt, `DEPLOY_SSH_KEY` et `DEPLOY_KNOWN_HOSTS`, et ne sont jamais versionnées. Le DNS de `macroadvisor.centrale.andrieu.pro` doit rester en « DNS only » chez Cloudflare.
+Avant le premier déploiement de la pile Docker, une personne qui a l'accès root prépare le serveur avec [deploy/bootstrap-server.sh](deploy/bootstrap-server.sh) et y copie une fois les pièces internes. Tout est détaillé dans [docs/deployment.md](docs/deployment.md).
 
 ## Soutenance de janvier
 

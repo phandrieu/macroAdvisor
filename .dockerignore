@@ -1,0 +1,10 @@
+# Contexte des images de deploy/ : ni secrets, ni données internes, ni dépendances locales.
+.env
+.env.*
+!.env.example
+data/local/
+node_modules/
+.venv/
+dist/
+.git/
+**/__pycache__/

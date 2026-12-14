@@ -22,6 +22,8 @@ jobs:
       DEPLOY_HOST: commercial.nuptialogos.fr
       DEPLOY_USER: deploy
       DEPLOY_ROOT: /var/www/macroadvisor
+      # Base, chat et ingestion (Docker), préparés une fois par deploy/bootstrap-server.sh.
+      APP_BASE: /srv/macroadvisor
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -40,6 +42,33 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # Le code serveur (base, chat, ingestion) part avant le front : l'onglet Assistant
+      # n'est publié qu'une fois son API en marche.
+      - name: Envoyer le code serveur
+        run: |
+          ssh_cmd="ssh -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          rsync -azR --delete --exclude '__pycache__/' -e "$ssh_cmd" \
+            db mcp server deploy package.json package-lock.json .dockerignore \
+            "$DEPLOY_USER@$DEPLOY_HOST:$APP_BASE/app/"
+      - name: Écrire les secrets du serveur
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          AGENT_DB_PASSWORD: ${{ secrets.AGENT_DB_PASSWORD }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          BONDS_API_KEY: ${{ secrets.BONDS_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CHAT_BASIC_AUTH_USER: ${{ secrets.CHAT_BASIC_AUTH_USER }}
+          CHAT_BASIC_AUTH_PASSWORD: ${{ secrets.CHAT_BASIC_AUTH_PASSWORD }}
+        run: |
+          # Par l'entrée standard : les valeurs n'apparaissent ni dans les journaux ni dans la ligne de commande.
+          for name in POSTGRES_PASSWORD AGENT_DB_PASSWORD FRED_API_KEY BONDS_API_KEY ANTHROPIC_API_KEY CHAT_BASIC_AUTH_USER CHAT_BASIC_AUTH_PASSWORD; do
+            printf '%s=%s\n' "$name" "${!name}"
+          done | ssh -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "umask 077 && cat > '$APP_BASE/.env.tmp' && mv '$APP_BASE/.env.tmp' '$APP_BASE/.env'"
+      - name: Mettre à jour la base, le chat et l'ingestion
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash '$APP_BASE/app/deploy/server-update.sh'"
       - name: Publier la version
         run: |
           release="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
@@ -53,4 +82,9 @@ jobs:
             mv -Tf current.tmp current
             ls -1dt releases/* | tail -n +6 | xargs -r rm -rf"
       - name: Vérifier le site
-        run: curl -fsS --retry 5 --retry-delay 3 "https://$DEPLOY_HOST/api/workshop.json" -o /dev/null
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 "https://$DEPLOY_HOST/api/workshop.json" -o /dev/null
+          curl -fsS --retry 5 --retry-delay 3 "https://$DEPLOY_HOST/api/health"
+          # Le chat doit refuser une requête sans mot de passe.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$DEPLOY_HOST/api/chat/session")
+          test "$code" = 401 || { echo "/api/chat/session sans mot de passe : $code au lieu de 401"; exit 1; }

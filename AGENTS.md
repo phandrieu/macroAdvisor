@@ -20,6 +20,7 @@ Aucun changement n'est terminé sans test.
    - Schéma, fonction SQL, vue, droit d'accès : test d'intégration dans `test/test_db_integration.py`. Les tests créent leurs propres données dans une transaction annulée. Ils ne dépendent jamais du classeur confidentiel, puisque la CI ne l'a pas.
    - Outil ou garde-fou du serveur MCP : test dans `mcp/*.test.ts`, et contrôle de bout en bout dans `mcp/smoke.ts`.
    - Serveur de chat (`server/`) : test dans `server/*.test.ts`, avec Claude et la base simulés. Les tests ne font jamais d'appel réel payant.
+   - Fichiers de production (`deploy/`) : garde-fous dans `test/test_deploy.py`. Répétez `deploy/server-update.sh` en local avant de changer la pile (voir [docs/deployment.md](docs/deployment.md)).
    - Correction de bug : d'abord un test qui échoue et reproduit le bug, ensuite la correction.
    - Tout calcul qui influence une réponse (valeur, surprise, révision, probabilité) a un test.
 2. **Avant chaque commit**, lancez et faites passer :
@@ -52,6 +53,7 @@ Un changement sans documentation n'est pas terminé. Mettez à jour les document
 | l'ingestion (`db/ingest/`), une route, une source, une clé d'API | [docs/database/ingestion.md](docs/database/ingestion.md) et `.env.example` |
 | le serveur MCP, les fonctions `agent.*`, les droits du rôle agent | [docs/agents.md](docs/agents.md) |
 | le chat (`server/chat.ts`, `frontend/assistant/`), le modèle, le prompt système | [docs/chatbot.md](docs/chatbot.md) |
+| le déploiement (`deploy/`, `deploy-server.yml`), un service Docker, un secret | [docs/deployment.md](docs/deployment.md) et la section Déploiement du [README](README.md) |
 | une commande, un script npm, une variable d'environnement | [README.md](README.md) et `.env.example` |
 | ces consignes de travail | ce fichier |
 

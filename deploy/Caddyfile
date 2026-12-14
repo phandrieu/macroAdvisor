@@ -1,9 +1,23 @@
-# Copie de référence de /etc/caddy/Caddyfile sur le serveur.
+# Copie de référence de /etc/caddy/Caddyfile sur le serveur (installée par deploy/bootstrap-server.sh).
 # Caddy obtient et renouvelle seul les certificats Let's Encrypt.
 macroadvisor.centrale.andrieu.pro, commercial.nuptialogos.fr {
-	root * /var/www/macroadvisor/current
 	encode zstd gzip
-	file_server
-	@api path /api/*
-	header @api Cache-Control "no-cache"
+
+	# Chat (deploy/compose.prod.yml, service chat) : l'authentification est faite par le serveur de chat.
+	handle /api/chat* {
+		reverse_proxy 127.0.0.1:4179 {
+			flush_interval -1
+		}
+	}
+	handle /api/health {
+		reverse_proxy 127.0.0.1:4179
+	}
+
+	# Front statique publié par deploy-server.yml.
+	handle {
+		root * /var/www/macroadvisor/current
+		file_server
+		@api path /api/*
+		header @api Cache-Control "no-cache"
+	}
 }

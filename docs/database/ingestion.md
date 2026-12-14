@@ -6,8 +6,10 @@
 npm run db:ingest                                    # toutes les routes
 .venv/bin/python -m db ingest --series D-0001,D-0154 # quelques séries
 .venv/bin/python -m db ingest --force                # ignore les intervalles minimaux
-.venv/bin/python -m db ingest --every 6              # boucle (service)
+.venv/bin/python -m db ingest --every 6              # boucle (service de production)
 ```
+
+En production, le service Docker `ingest` lance cette boucle toutes les 6 heures : voir [deployment.md](../deployment.md).
 
 Les routes d'accès ont été établies et testées sur la branche `data-table-fixed-income` ([data/sources/README.md](../../data/sources/README.md) et `api_sources.json`). Le code est dans [`db/ingest/`](../../db/ingest/).
 

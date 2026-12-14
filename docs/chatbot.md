@@ -72,3 +72,7 @@ OpenUI (`@openuidev/*`, licence MIT) fonctionne ici sans le service Thesys : auc
 ## Tests
 
 `server/chat.test.ts` (lancé par `npm test`) simule Claude et la base : authentification, corps invalide, suite exacte des événements AG-UI pour une question avec appel d'outil, historique renvoyé à Claude, refus, nettoyage de l'historique, conversion des outils. Aucun appel réel n'est fait. Pour un essai réel, lancez `npm run chat` et posez une question courte : chaque question coûte des jetons Opus.
+
+## Production
+
+En production, le serveur de chat tourne dans Docker à côté de la base (service `chat` de `deploy/compose.prod.yml`). Il écoute sur `127.0.0.1:4179`, derrière Caddy, qui lui transmet `/api/chat*` et `/api/health` sans mise en tampon. Il se connecte avec le login lecture seule `macro_agent`. Voir [deployment.md](deployment.md).

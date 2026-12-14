@@ -60,5 +60,30 @@ class DeployFilesTests(unittest.TestCase):
         self.assertLess(dockerfile.index("chown node:node"), dockerfile.index("USER node"))
 
 
+    def test_chat_image_holds_every_local_import(self):
+        """L'image du chat ne copie que certains dossiers : chaque module local importé, de proche en proche depuis
+        server/chat.ts, doit y être, sinon le serveur plante au démarrage (conteneur « unhealthy »)."""
+        dockerfile = (DEPLOY / "chat.Dockerfile").read_text(encoding="utf-8")
+        copied = [src.rstrip("/") for src in re.findall(r"^COPY\s+(?!--)(\S+)\s+\S+\s*$", dockerfile, flags=re.M)]
+        importer = re.compile(r"""^\s*(?:import|export)\b[^'"]*?from\s+['"](\.{1,2}/[^'"]+)['"]""", re.M)
+        seen: set[Path] = set()
+        todo = [ROOT / "server" / "chat.ts"]
+        while todo:
+            module = todo.pop()
+            if module in seen:
+                continue
+            seen.add(module)
+            for target in importer.findall(module.read_text(encoding="utf-8")):
+                path = (module.parent / target).resolve()
+                if path.suffix == ".ts":
+                    todo.append(path)
+        for module in sorted(seen):
+            relative = module.relative_to(ROOT).as_posix()
+            with self.subTest(module=relative):
+                self.assertTrue(
+                    any(relative == src or relative.startswith(f"{src}/") for src in copied),
+                    f"{relative} est importé par le chat mais absent de deploy/chat.Dockerfile",
+                )
+
 if __name__ == "__main__":
     unittest.main()

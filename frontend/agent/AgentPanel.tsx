@@ -24,6 +24,11 @@ const SUGGESTIONS: Record<string, string[]> = {
     'Which signals are closest to flipping a state?',
     'What are the arguments against the current views?',
   ],
+  portfolio: [
+    'Which of my positions go against the engine’s views?',
+    'How exposed am I to the euro-area regime?',
+    'What would change the advice for this portfolio?',
+  ],
   default: [
     'What is the current macro regime, and why?',
     'Where is the US 10-year versus a month ago?',

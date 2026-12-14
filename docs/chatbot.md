@@ -25,6 +25,7 @@ Prérequis : la base est démarrée et chargée (voir [database/README.md](datab
 | `PUBLIC_URL` | Début des liens d'invitation de la CLI, `http://localhost:5173` par défaut. |
 | `AGENT_DATABASE_URL` | Connexion lecture seule (sinon `DATABASE_URL`, puis la base de développement). |
 | `THREADS_DIR` | Facultatif : dossier des fils de conversation, `threads/` à côté de `ACCOUNTS_FILE` par défaut (`data/local/threads/`, ignoré par git). |
+| `PORTFOLIOS_DIR` | Facultatif : dossier des portefeuilles enregistrés, `portfolios/` à côté de `ACCOUNTS_FILE` par défaut (voir [portfolio.md](portfolio.md)). |
 | `CHAT_PORT`, `CHAT_HOST` | Facultatifs : `4179` et `127.0.0.1` par défaut. |
 
 ```sh
@@ -48,6 +49,7 @@ Créez un compte avec `npm run auth -- invite` si ce n'est pas fait, ouvrez le l
 | `GET`, `PATCH`, `DELETE /api/chat/threads/<id>` | session | Un fil avec ses tours ; renommage `{ title }` ; suppression. 404 si le fil n'est pas celui du compte. |
 | `GET /api/chat/dashboard/*` | session | API du Desk : voir [dashboard.md](dashboard.md). |
 | `GET /api/chat/regime?as_of=AAAA-MM-JJ` | session | Dernier régime calculé par le moteur à cette date ou avant (outil `get_regime`, détail complet). Une date seule vaut fin de journée UTC ; sans `as_of`, maintenant. Sert la vue **Regime** et le widget du régime ([engine.md](engine.md#dans-le-site)). |
+| `GET`, `POST /api/chat/portfolios`, `GET`, `PATCH`, `DELETE /api/chat/portfolios/<id>` | session | Portefeuilles d'ISIN du compte (vue **Portfolio**, [portfolio.md](portfolio.md#points-dentrée)). |
 | `GET /api/chat/backtest?from=&to=&zone=` | session | Back-test du moteur sur une fenêtre (dates `AAAA-MM-JJ`) et une région (`ALL`, `US`, `EZ`), complet. Sert l'onglet **Back-test** ([engine.md](engine.md#back-test)). |
 | `GET /api/chat/backtest/point?as_of=AAAA-MM-JJ` | session | Une fin de mois du back-test en détail : résultat complet du moteur et issue de chaque vue. |
 
@@ -70,7 +72,7 @@ Le volet agent peut joindre à la question ce que montre la vue ouverte, en une 
 
 Les fils sont rangés **par compte**, dans un fichier JSON par identifiant : `<THREADS_DIR>/<identifiant>.json` ([server/threads.ts](../server/threads.ts)). Chaque fichier est réécrit de façon atomique, avec les droits 0600. La base reste en lecture seule pour l'agent : rien n'y est écrit.
 
-- **Qui écrit** : le serveur de chat, à la fin de chaque réponse (question, réponse OpenUI Lang, outils appelés, erreur éventuelle, contexte d'écran, origine `panel`, `assistant`, `desk`, `regime` ou `backtest`). Le front ne peut donc ni écrire dans le fil d'un autre compte, ni enregistrer une réponse qu'il aurait inventée. Une réponse interrompue est enregistrée avec l'erreur « Stopped. ».
+- **Qui écrit** : le serveur de chat, à la fin de chaque réponse (question, réponse OpenUI Lang, outils appelés, erreur éventuelle, contexte d'écran, origine `panel`, `assistant`, `desk`, `regime`, `backtest` ou `portfolio`). Le front ne peut donc ni écrire dans le fil d'un autre compte, ni enregistrer une réponse qu'il aurait inventée. Une réponse interrompue est enregistrée avec l'erreur « Stopped. ».
 - **Titre** : la première ligne de la première question (80 caractères), renommable depuis l'historique.
 - **Bornes** : 200 fils par compte (les plus anciens sont retirés), 60 tours par fil, 120 000 caractères par réponse, 8 000 par question. Un identifiant de fil fait 6 à 64 caractères `[A-Za-z0-9_-]`.
 - **Lecture** : chaque compte ne voit, ne renomme et ne supprime que ses fils (404 sinon). Les fichiers sont à côté des comptes : en production, dans le volume Docker `accounts`, sauvegardé avec eux (voir [deployment.md](deployment.md)).
@@ -97,6 +99,7 @@ Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, com
 - `frontend/agent/` : le **volet agent** (voir ci-dessous) et la conversation partagée avec le widget du Desk ([Conversation.tsx](../frontend/agent/Conversation.tsx) : chargement du fil, envoi en flux, tours rendus par le `Renderer` d'OpenUI, zone de saisie).
 - `frontend/dashboard/AgentWidget.tsx` : le widget agent du Desk. Sa conversation est un fil du compte (`desk-<id>` pour le widget de la disposition par défaut, un identifiant neuf pour un widget ajouté ou après « New conversation »), visible aussi dans l'historique du volet.
 - `frontend/regime/` et `frontend/backtest/` : vues **Regime** et **Back-test**. Elles lisent `api/chat/regime` et `api/chat/backtest` avec le cookie de session partagé (un 401 ramène à la page de connexion) et affichent les calculs sans les refaire. Leurs boutons « Ask Claude » ouvrent le volet agent sur un nouveau fil, avec une question qui fait appeler `get_regime` ou `get_backtest` (voir [engine.md](engine.md#dans-le-site)).
+- `frontend/portfolio/` : vue **Portfolio**. Son avis de l'agent est une conversation du compte (origine `portfolio`) rendue dans la vue par `PortfolioAdvice.tsx`, chargé à la demande ; le prompt système interdit d'inventer des données sur les titres (voir [portfolio.md](portfolio.md#avis-de-lagent)).
 - `frontend/app/App.tsx` charge l'Assistant et le volet agent par `import()` à leur première ouverture : OpenUI ne pèse pas sur les autres vues tant qu'aucun des deux n'est ouvert et qu'il n'y a pas de widget agent, lui aussi chargé à la demande.
 
 ### Volet agent
@@ -113,8 +116,8 @@ OpenUI (`@openuidev/*`, licence MIT) fonctionne ici sans le service Thesys : auc
 
 ## Tests
 
-`server/chat.test.ts` (lancé par `npm test`) simule Claude et la base : session exigée (compte de test de `server/testing.ts`), corps invalide, suite exacte des événements AG-UI pour une question avec appel d'outil, historique renvoyé à Claude, refus, nettoyage de l'historique, conversion des outils, routes du back-test, tour enregistré avec son contexte d'écran et son origine, origine étrangère refusée. `server/threads.test.ts` couvre le stockage des fils (titre, bornes, droits 0600, écriture atomique) et leurs routes, dont l'isolement de deux comptes. `frontend/agent/model.test.ts` couvre l'historique renvoyé, les groupes de dates, la recherche et la largeur du volet. Aucun appel réel n'est fait. Pour un essai réel, lancez `npm run chat` et posez une question courte : chaque question coûte des jetons Opus.
+`server/chat.test.ts` (lancé par `npm test`) simule Claude et la base : session exigée (compte de test de `server/testing.ts`), corps invalide, suite exacte des événements AG-UI pour une question avec appel d'outil, historique renvoyé à Claude, refus, nettoyage de l'historique, conversion des outils, routes du back-test, tour enregistré avec son contexte d'écran et son origine, avis de portefeuille (origine `portfolio`, règle du prompt système), origine étrangère refusée. `server/threads.test.ts` couvre le stockage des fils (titre, bornes, droits 0600, écriture atomique) et leurs routes, dont l'isolement de deux comptes. `frontend/agent/model.test.ts` couvre l'historique renvoyé, les groupes de dates, la recherche et la largeur du volet. Aucun appel réel n'est fait. Pour un essai réel, lancez `npm run chat` et posez une question courte : chaque question coûte des jetons Opus.
 
 ## Production
 
-En production, le serveur de chat tourne dans Docker à côté de la base (service `chat` de `deploy/compose.prod.yml`). Il écoute sur `127.0.0.1:4179`, derrière Caddy, qui lui transmet `/api/chat*` et `/api/health` sans mise en tampon. Il se connecte avec le login lecture seule `macro_agent`. Les comptes et les fils de conversation (`threads/`) sont dans le volume Docker `accounts`. Voir [deployment.md](deployment.md).
+En production, le serveur de chat tourne dans Docker à côté de la base (service `chat` de `deploy/compose.prod.yml`). Il écoute sur `127.0.0.1:4179`, derrière Caddy, qui lui transmet `/api/chat*` et `/api/health` sans mise en tampon. Il se connecte avec le login lecture seule `macro_agent`. Les comptes, les fils de conversation (`threads/`) et les portefeuilles enregistrés (`portfolios/`) sont dans le volume Docker `accounts`. Voir [deployment.md](deployment.md).

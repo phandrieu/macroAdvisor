@@ -9,6 +9,7 @@ Le dépôt contient :
 - **le Desk** (page d'accueil du site) : un dashboard personnalisable en glisser-déposer, avec les courbes de la base mises à jour en direct, un bandeau live de toutes les séries, une palette ⌘K et des widgets agent. Voir [docs/dashboard.md](docs/dashboard.md) ;
 - **un moteur de régime macro** (vue Regime du site) : à partir des données point-in-time, il classe les États-Unis et la zone euro dans un régime, dit pourquoi et en déduit une vue de −4 à +4 par segment obligataire. Les règles sont écrites dans un fichier relisible. Voir [docs/engine.md](docs/engine.md) ;
 - **un back-test du moteur** (onglet Back-test du site) : les règles rejouées à chaque fin de mois depuis 2016, avec la seule information connue à chaque date, et les points de base que leurs vues auraient captés, par période, région, segment, régime et règle. Voir [docs/engine.md](docs/engine.md#back-test) ;
+- **un portefeuille** (vue Portfolio du site) : on saisit les ISIN auxquels on est exposé, l'aperçu les répartit par zone face au régime et aux vues du moteur, l'agent donne son avis à la demande, et les portefeuilles préférés s'enregistrent sur le compte. Voir [docs/portfolio.md](docs/portfolio.md) ;
 - **un assistant** (vue Assistant et volet agent à droite de chaque vue) : Claude Opus répond aux questions sur la base, le régime et le back-test avec les mêmes outils, et OpenUI affiche ses réponses. Les conversations sont enregistrées sur chaque compte. Voir [docs/chatbot.md](docs/chatbot.md) ;
 - **des comptes** sur invitation (identifiant et mot de passe) pour le Desk et l'Assistant, avec une ligne de commande pour créer les liens. Voir [docs/auth.md](docs/auth.md) ;
 - **le kit de l'atelier** : une API Python sur un jeu de données de marché avec un portefeuille fictif. Le site n'affiche plus ses pages (Investment, Research) ; son export `api/workshop.json` reste publié, car le déploiement vérifie qu'il répond.
@@ -51,7 +52,7 @@ Ouvrez l’adresse locale affichée par Vite. Le site a quatre vues, le **Desk**
 
 | Dossier | Rôle |
 | --- | --- |
-| `frontend/` | Site (React) : coque, connexion, rail, bandeau live et palette ⌘K (`frontend/app/`), Desk et widgets (`frontend/dashboard/`), vues Regime (`frontend/regime/`) et Back-test (`frontend/backtest/`), volet agent (`frontend/agent/`), vue Assistant (`frontend/assistant/`, OpenUI) |
+| `frontend/` | Site (React) : coque, connexion, rail, bandeau live et palette ⌘K (`frontend/app/`), Desk et widgets (`frontend/dashboard/`), vues Regime (`frontend/regime/`), Back-test (`frontend/backtest/`) et Portfolio (`frontend/portfolio/`), volet agent (`frontend/agent/`), vue Assistant (`frontend/assistant/`, OpenUI) |
 | `backend/` | API Python du kit, validation des CSV, calcul des expositions et export JSON publié avec le site |
 | `data/research/` | Instantané CSV et dictionnaire |
 | `db/` | Migrations PostgreSQL, chargeur du classeur et de la note, vérification, génération de la documentation |
@@ -97,7 +98,7 @@ Avec la base démarrée, lancez `npm run chat` à côté de `npm run dev`. Crée
 | `npm run auth -- disable <identifiant>` / `enable` | Bloque ou débloque un compte |
 | `npm run auth -- token` | Jeton pour le secret `AUTH_FIRST_INVITE` |
 
-Les comptes sont dans `data/local/accounts.json` (variable `ACCOUNTS_FILE`) et les conversations de chaque compte avec l'agent dans `data/local/threads/` (variable `THREADS_DIR`), jamais commités. Le Desk garde sa disposition dans des cookies de session. Détails : [docs/auth.md](docs/auth.md), [docs/dashboard.md](docs/dashboard.md).
+Les comptes sont dans `data/local/accounts.json` (variable `ACCOUNTS_FILE`) et les conversations de chaque compte avec l'agent dans `data/local/threads/` (variable `THREADS_DIR`), leurs portefeuilles dans `data/local/portfolios/` (variable `PORTFOLIOS_DIR`), jamais commités. Le Desk garde sa disposition dans des cookies de session. Détails : [docs/auth.md](docs/auth.md), [docs/dashboard.md](docs/dashboard.md).
 
 ## Tests
 

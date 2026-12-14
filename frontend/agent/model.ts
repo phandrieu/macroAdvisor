@@ -1,7 +1,7 @@
 // Modèle pur de l'agent : fils enregistrés par compte (même format que server/threads.ts), regroupement par date,
 // recherche, libellés des outils, historique envoyé à /api/chat. Sans DOM : testé par frontend/agent/model.test.ts.
 
-export const ORIGINS = ['panel', 'assistant', 'desk', 'regime', 'backtest'] as const;
+export const ORIGINS = ['panel', 'assistant', 'desk', 'regime', 'backtest', 'portfolio'] as const;
 export type Origin = (typeof ORIGINS)[number];
 
 export type Turn = { prompt: string; answer: string; tools: string[]; error: string | null; at: string; context?: string };
@@ -14,6 +14,7 @@ export const ORIGIN_LABELS: Record<Origin, string> = {
   desk: 'Desk',
   regime: 'Regime',
   backtest: 'Back-test',
+  portfolio: 'Portfolio',
 };
 
 /** Nom court de chaque outil de mcp/tools.ts, affiché pendant que l'agent lit la base. */

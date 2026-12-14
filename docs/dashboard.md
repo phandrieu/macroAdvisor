@@ -2,9 +2,9 @@
 
 Le **Desk** (`#dashboard`, page d'accueil du site) est un dashboard en grille. Chaque personne y place des courbes tirées de la base, des valeurs clés, un fil des publications, le régime macro du moteur et des widgets agent, où Claude répond en OpenUI. Les widgets se déplacent et se redimensionnent à la souris. La disposition est gardée dans des **cookies de session**. Les nouvelles valeurs arrivent en **live** : le serveur relève la base toutes les 1,5 s.
 
-Le site a quatre vues : le Desk, le **régime macro** (`#regime`, voir [engine.md](engine.md#dans-le-site)), le **back-test** du moteur (`#backtest`, voir [engine.md](engine.md#back-test)) et l'[Assistant](chatbot.md). Elles partagent une coque ([frontend/app/](../frontend/app/)) :
+Le site a cinq vues : le Desk, le **régime macro** (`#regime`, voir [engine.md](engine.md#dans-le-site)), le **back-test** du moteur (`#backtest`, voir [engine.md](engine.md#back-test)), le **portefeuille** (`#portfolio`, voir [portfolio.md](portfolio.md)) et l'[Assistant](chatbot.md). Elles partagent une coque ([frontend/app/](../frontend/app/)) :
 
-- un **rail d'icônes** à gauche : Desk, Regime, Back-test, Assistant, volet agent (⌘J), recherche ⌘K, invitations, compte (réinitialiser la disposition, se déconnecter). Sous 760 px, le rail devient une barre en haut, sans le bouton d'invitation (resté dans la palette) ;
+- un **rail d'icônes** à gauche : Desk, Regime, Back-test, Portfolio, Assistant, volet agent (⌘J), recherche ⌘K, invitations, compte (réinitialiser la disposition, se déconnecter). Sous 760 px, le rail devient une barre en haut, sans le bouton d'invitation (resté dans la palette) ;
 - un **bandeau live** en haut : état du flux, heure UTC, puis toutes les séries de la base qui défilent avec leur dernière valeur et la variation depuis la valeur précédente ;
 - le **volet agent** à droite, sur toutes les vues sauf l'Assistant : conversations avec Claude, enregistrées sur le compte (voir [chatbot.md](chatbot.md#volet-agent)). ⌘J (Ctrl+J) l'ouvre ou le ferme ;
 - la **palette ⌘K** (Ctrl+K hors Mac), décrite plus bas.
@@ -122,7 +122,7 @@ Toutes les lectures passent par `db.readOnly`, sous le rôle `macro_agent_ro`. L
 | Fichier | Rôle |
 |---|---|
 | [server/dashboard.ts](../server/dashboard.ts) | Catalogue, courbes, versions, relevé partagé, routes. |
-| [frontend/app/App.tsx](../frontend/app/App.tsx) | Connexion, coque (rail, bandeau, vue, volet agent), routes `#dashboard`, `#regime`, `#backtest` et `#assistant`, raccourcis ⌘K et ⌘J, catalogue et flux live ouverts une fois. |
+| [frontend/app/App.tsx](../frontend/app/App.tsx) | Connexion, coque (rail, bandeau, vue, volet agent), routes `#dashboard`, `#regime`, `#backtest`, `#portfolio` et `#assistant`, raccourcis ⌘K et ⌘J, catalogue et flux live ouverts une fois. |
 | [frontend/app/Rail.tsx](../frontend/app/Rail.tsx), [Ticker.tsx](../frontend/app/Ticker.tsx), [CommandPalette.tsx](../frontend/app/CommandPalette.tsx) | Rail d'icônes et menu du compte ; bandeau live ; palette ⌘K. |
 | [frontend/app/Auth.tsx](../frontend/app/Auth.tsx), [InviteDialog.tsx](../frontend/app/InviteDialog.tsx) | Connexion, création de compte par lien, invitations (voir [auth.md](auth.md)). |
 | [frontend/dashboard/Desk.tsx](../frontend/dashboard/Desk.tsx) | En-tête du Desk (recherche, ajout), grille, pile mobile. |
@@ -130,6 +130,7 @@ Toutes les lectures passent par `db.readOnly`, sous le rôle `macro_agent_ro`. L
 | [frontend/dashboard/widgets.tsx](../frontend/dashboard/widgets.tsx) | Widgets courbe, valeur, fil ; cadre commun, pastille de variation et tampon de vintage. |
 | [frontend/regime/RegimeCard.tsx](../frontend/regime/RegimeCard.tsx) | Widget du régime macro (voir [engine.md](engine.md#dans-le-site)). |
 | [frontend/backtest/](../frontend/backtest/) | Onglet Back-test : vue, graphiques SVG, lecture de l'API, modèle pur (voir [engine.md](engine.md#back-test)). |
+| [frontend/portfolio/](../frontend/portfolio/) | Vue Portfolio : saisie d'ISIN, aperçu, avis de l'agent, portefeuilles du compte (voir [portfolio.md](portfolio.md)). |
 | [frontend/agent/](../frontend/agent/) | Volet agent, conversation partagée avec le widget agent, fils du compte, contexte d'écran (voir [chatbot.md](chatbot.md#volet-agent)). |
 | [frontend/dashboard/AgentWidget.tsx](../frontend/dashboard/AgentWidget.tsx), [openuiTheme.ts](../frontend/dashboard/openuiTheme.ts) | Widget agent (conversation de `frontend/agent/`), chargé à la demande ; thème OpenUI partagé avec l'Assistant et le volet. |
 | [frontend/dashboard/LineChart.tsx](../frontend/dashboard/LineChart.tsx) | Graphique SVG (d3-scale, d3-shape), un panneau par unité, réticule, clavier. |
@@ -145,8 +146,9 @@ Dépendances ajoutées : `react-grid-layout`, `d3-scale`, `d3-shape`, `lucide-re
 - [frontend/dashboard/layout.test.ts](../frontend/dashboard/layout.test.ts) : validation du layout, aller-retour par cookies, découpage en morceaux, cookies abîmés, création et placement des nouveaux widgets, widget du régime, fil du widget agent, résumé du Desk pour le contexte d'écran.
 - [frontend/dashboard/format.test.ts](../frontend/dashboard/format.test.ts) : unités, décimales, variations en points de base, dates, libellés, ordre et variations du bandeau, codes de zone, et lecture d'un flux SSE coupé n'importe où.
 - [frontend/app/palette.test.ts](../frontend/app/palette.test.ts) : recherche sans accents, tous les mots requis, ordre des groupes, question libre (absente sur l'Assistant), sélection qui boucle.
-- [frontend/app/route.test.ts](../frontend/app/route.test.ts) : `#assistant`, `#regime` (avec ou sans date), `#backtest` (avec ou sans paramètres) et le Desk ; les anciennes adresses (`#investment`, `#research`) mènent au Desk.
+- [frontend/app/route.test.ts](../frontend/app/route.test.ts) : `#assistant`, `#regime` (avec ou sans date), `#backtest` (avec ou sans paramètres), `#portfolio` (avec ou sans identifiant) et le Desk ; les anciennes adresses (`#investment`, `#research`) mènent au Desk.
 - [frontend/regime/model.test.ts](../frontend/regime/model.test.ts), [frontend/backtest/model.test.ts](../frontend/backtest/model.test.ts) : voir [engine.md](engine.md#tests).
 - [frontend/agent/model.test.ts](../frontend/agent/model.test.ts) : voir [chatbot.md](chatbot.md#tests).
+- [frontend/portfolio/model.test.ts](../frontend/portfolio/model.test.ts) : voir [portfolio.md](portfolio.md#tests).
 
 `npm test` lance ces fichiers. La base et Claude y sont simulés.

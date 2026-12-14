@@ -5,6 +5,7 @@
 // GET  /api/chat/session   compte connecté (cookie de session), ou 401.
 // /api/chat/auth/*   connexion, invitations, création de compte (server/auth.ts).
 // /api/chat/threads/*   historique des fils du compte connecté (server/threads.ts).
+// /api/chat/portfolios/*   portefeuilles d'ISIN enregistrés par le compte connecté (server/portfolios.ts).
 // GET  /api/chat/regime?as_of=AAAA-MM-JJ   dernier régime calculé par le moteur (onglet Regime).
 // GET  /api/chat/backtest?from=&to=&zone=   dernier back-test du moteur (onglet Back-test).
 // GET  /api/chat/backtest/point?as_of=AAAA-MM-JJ   une fin de mois du back-test en détail.
@@ -21,6 +22,7 @@ import { z } from 'zod';
 import { createDb, INSTRUCTIONS, queryBacktest, runTool, TOOLS, type Db } from '../mcp/tools.ts';
 import { AUTH_PREFIX, createAccountStore, createLimiter, handleAuth, publicAccount, readCookie, sameOrigin, SESSION_COOKIE, type AccountStore } from './auth.ts';
 import { createLiveHub, DASHBOARD_PREFIX, handleDashboard, LIVE_INTERVAL_MS, readVersions } from './dashboard.ts';
+import { createPortfolioStore, defaultPortfoliosDir, handlePortfolios, type PortfolioStore } from './portfolios.ts';
 import { createThreadStore, defaultThreadsDir, handleThreads, ORIGINS, THREAD_ID, type Origin, type ThreadStore } from './threads.ts';
 
 export const MODEL = 'claude-opus-5-5';
@@ -66,7 +68,8 @@ Tu réponds dans l'onglet « Assistant » du site macroAdvisor, à des membres d
 - Recopie les avertissements des outils (substitut, unité, licence, données reconstituées) dans la réponse.
 - Si l'outil ne renvoie rien ou une erreur, dis-le ; n'invente aucune valeur.
 - Préfère un tableau ou un graphique court à un long texte. 200 lignes au plus dans un tableau.
-- Si l'écran ouvert par l'utilisateur est indiqué, une question comme « ici » ou « cette période » s'y rapporte : relis les données avec les outils (get_regime, get_backtest…) plutôt que de te fier à la description de l'écran.`;
+- Si l'écran ouvert par l'utilisateur est indiqué, une question comme « ici » ou « cette période » s'y rapporte : relis les données avec les outils (get_regime, get_backtest…) plutôt que de te fier à la description de l'écran.
+- Pour un portefeuille d'ISIN (vue Portefeuille) : la base ne contient aucune donnée sur les titres. N'invente ni émetteur, ni échéance, ni prix ; appuie-toi sur le préfixe pays de l'ISIN, les libellés donnés par l'utilisateur et get_regime. Dis quand une ligne ne peut pas être rattachée à une région ou à un segment du moteur. C'est une lecture du moteur macro, pas un conseil en investissement personnalisé.`;
 
 export function systemPrompt(today: string, screen: string | null = null): Anthropic.Beta.BetaTextBlockParam[] {
   const openui = openuiChatLibrary.prompt(openuiChatPromptOptions);
@@ -226,11 +229,13 @@ export function createChatServer(options: {
   db: Db;
   accounts: AccountStore;
   threads?: ThreadStore;
+  portfolios?: PortfolioStore;
   today?: () => string;
   liveIntervalMs?: number;
 }): http.Server {
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10));
   const threads = options.threads ?? createThreadStore(defaultThreadsDir(options.accounts.file));
+  const portfolios = options.portfolios ?? createPortfolioStore(defaultPortfoliosDir(options.accounts.file));
   const hub = createLiveHub(() => readVersions(options.db), options.liveIntervalMs ?? LIVE_INTERVAL_MS);
   const limiter = createLimiter();
   let running = 0;
@@ -337,6 +342,7 @@ export function createChatServer(options: {
         .catch(() => json(res, 500, { error: 'Erreur interne' }));
     }
     if (handleThreads(req, res, { store: threads, username: account.username, json, readBody })) return;
+    if (handlePortfolios(req, res, { store: portfolios, username: account.username, json, readBody })) return;
     if (req.method === 'GET' && (path === '/api/chat/backtest' || path === '/api/chat/backtest/point')) {
       // Onglet « Back-test » : même lecture seule que l'outil get_backtest, résultat complet (non coupé).
       const query = new URL(req.url ?? '/', 'http://local').searchParams;

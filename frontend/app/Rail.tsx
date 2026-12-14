@@ -1,8 +1,8 @@
-// Rail de navigation : marque, vues (Desk, Regime, Back-test, Assistant), volet agent ⌘J (absent sur l'Assistant),
+// Rail de navigation : marque, vues (Desk, Regime, Back-test, Portfolio, Assistant), volet agent ⌘J (absent sur l'Assistant),
 // recherche ⌘K, invitations et compte. Colonne d'icônes à gauche sur grand écran, barre horizontale en haut sur mobile
 // (sans le bouton d'invitation, qui reste dans la palette ⌘K) ; une info-bulle nomme chaque icône.
 
-import { Compass, History, LayoutGrid, LogOut, MessageSquare, RotateCcw, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import { BriefcaseBusiness, Compass, History, LayoutGrid, LogOut, MessageSquare, RotateCcw, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
 import { useAgent } from '../agent/store.ts';
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '../dashboard/api.ts';
@@ -56,6 +56,7 @@ export function Rail({ route }: { route: Route }) {
         <RailLink href={`#${hashOf('desk')}`} icon={LayoutGrid} label="Desk" current={route === 'desk'} />
         <RailLink href={`#${hashOf('regime')}`} icon={Compass} label="Macro regime" current={route === 'regime'} />
         <RailLink href={`#${hashOf('backtest')}`} icon={History} label="Back-test" current={route === 'backtest'} />
+        <RailLink href={`#${hashOf('portfolio')}`} icon={BriefcaseBusiness} label="Portfolio" current={route === 'portfolio'} />
         <RailLink href={`#${hashOf('assistant')}`} icon={Sparkles} label="Assistant" current={route === 'assistant'} />
       </div>
       <div className="rail-group rail-end">

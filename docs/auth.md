@@ -26,6 +26,8 @@ Le fichier est réécrit de façon atomique (fichier temporaire, puis renommage)
 
 À côté, le dossier `threads/` (ou `THREADS_DIR`) garde les conversations de chaque compte avec l'agent, un fichier `<identifiant>.json` par compte, avec les mêmes règles d'écriture (voir [chatbot.md](chatbot.md#fils-de-conversation)). Un compte ne lit que ses propres fils. Désactiver un compte ne supprime pas ses fils.
 
+De même, le dossier `portfolios/` (ou `PORTFOLIOS_DIR`) garde les portefeuilles d'ISIN enregistrés par chaque compte, un fichier `<identifiant>.json` par compte, mêmes règles (voir [portfolio.md](portfolio.md#portefeuilles-enregistrés)).
+
 ## Règles de sécurité
 
 | Élément | Règle |

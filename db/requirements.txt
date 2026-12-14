@@ -1,0 +1,4 @@
+# Outils de la base (python3 -m db …). Le backend de l'atelier reste en bibliothèque standard.
+psycopg[binary]==3.2.13
+openpyxl==3.1.5
+python-docx==1.2.0

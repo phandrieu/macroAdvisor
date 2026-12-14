@@ -1,5 +1,5 @@
 {
-  "description": "Accès API des 22 séries de « Data Table - Fixed Income - ALL.xlsx ». Une entrée par code D-XXXX.",
+  "description": "Accès API des 22 séries du tableau « Data Table - Fixed Income - ALL » (v2 et v3, mêmes codes). Une entrée par code D-XXXX.",
   "teste_le": "2026-12-14",
   "conventions": {
     "statut_acces": "direct = la série du tableau elle-même ; substitut = série gratuite la plus proche, différente de la série du tableau ; aucun = pas d'accès gratuit compatible avec la licence",
@@ -151,7 +151,7 @@
       "alternative": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?geo=EA&coicop18=TOTAL&unit=I25 (dernière version)",
       "test": "FIN I25 2026-10 = 104.80 (flash 104.77) ; FIN RCH_A 2026-10 = 4.0 ; minr I25 2026-10 = 104.80",
       "licence": "Licence ouverte avec attribution, citer Eurostat",
-      "remarque": "Règle le point de Vincent (L8 / AH8) : prc_hicp_minr et prc_hicp_fpd contiennent les deux unités, indice (I25) et taux (RCH_A). Le définitif de novembre 2026 n'est pas encore publié au 14/12/2026."
+      "remarque": "Règle le point de la note de revue (L8 / AH8) : prc_hicp_minr et prc_hicp_fpd contiennent les deux unités, indice (I25) et taux (RCH_A). Le définitif de novembre 2026 n'est pas encore publié au 14/12/2026."
     },
     {
       "code": "D-0154",
@@ -169,14 +169,14 @@
       },
       "vintages": {
         "disponible": true,
-        "route": "Même appel. Pour la variation P1 de Vincent, prendre L(t) et L(t-1) dans le même vintage : realtime_start=realtime_end=date de publication de t",
+        "route": "Même appel. Pour la variation P1 de la note de revue, prendre L(t) et L(t-1) dans le même vintage : realtime_start=realtime_end=date de publication de t",
         "auth": "FRED_API_KEY",
         "teste": true
       },
       "alternative": "https://api.bls.gov/publicAPI/v1/timeseries/data/CES0000000001 (sans clé, dernière version ; footnotes code P = préliminaire)",
       "test": "FRED API output_type=4 (premières publications) : 2026-10 = 159293 publié le 06/11/2026 ; 2026-11 = 159209 publié le 04/12/2026. Vintage du 04/12/2026 : 2026-10 = 159215. BLS v1 : M11 2026 = 159209 (P)",
       "licence": "Domaine public, citer le BLS. FRED : citer la source d'origine",
-      "remarque": "Variation P1 de novembre 2026 à vintage commun : 159209 − 159215 = −6 milliers. En mélangeant les vintages (159209 − 159293) on obtient −84 milliers : l'écart de 78 milliers est la révision d'octobre, comme l'écrit Vincent."
+      "remarque": "Variation P1 de novembre 2026 à vintage commun : 159209 − 159215 = −6 milliers. En mélangeant les vintages (159209 − 159293) on obtient −84 milliers : l'écart de 78 milliers est la révision d'octobre, comme l'écrit la note de revue."
     },
     {
       "code": "D-0093",
@@ -220,7 +220,7 @@
         "disponible": true,
         "route": "FRED API, series_id=DFEDTARU / DFEDTARL",
         "auth": "FRED_API_KEY",
-        "remarque": "Décision non révisée : la date de valeur suffit. Avant le 16/12/2008 : cible unique DFEDTAR (rupture signalée par Vincent)."
+        "remarque": "Décision non révisée : la date de valeur suffit. Avant le 16/12/2008 : cible unique DFEDTAR (rupture signalée par la note de revue)."
       },
       "alternative": "Federal Reserve Board, Data Download Program (fichiers, pas d'API)",
       "test": "2026-12-13 : borne haute 4.25, borne basse 4.00 ; FRED API DFEDTARU 2026-12-13 = 4.25",
@@ -462,7 +462,7 @@
       "alternative": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDPNOW (une valeur par trimestre seulement)",
       "test": "TrackRecord T3 2026 : prévision 3.272, advance BEA 3.370 ; FRED GDPNOW 2026-10-01 = 1.508 ; FRED API, mises à jour pour T4 2026 : 18/11 = 3.209, 25/11 = 2.902, 01/12 = 3.104, 08/12 = 1.608, 09/12 = 1.508",
       "licence": "Usage personnel et éducatif, sans profit commercial, citer la Fed d'Atlanta (tag FRED « copyrighted: citation required »)",
-      "remarque": "Règle le point de Vincent (AE21) : sur TrackRecord, T3 2011 à T3 2026 (61 trimestres), MAE = 0,76 point et RMSE = 1,15 point. Le 1,15 du tableau est donc un RMSE. En direct seulement (T2 2014 à T3 2026, 50 trimestres) : MAE = 0,78, RMSE = 1,19."
+      "remarque": "Règle le point de la note de revue (AE21) : sur TrackRecord, T3 2011 à T3 2026 (61 trimestres), MAE = 0,76 point et RMSE = 1,15 point. Le 1,15 du tableau est donc un RMSE. En direct seulement (T2 2014 à T3 2026, 50 trimestres) : MAE = 0,78, RMSE = 1,19."
     },
     {
       "code": "D-0075",
@@ -510,7 +510,7 @@
       "alternative": "Yahoo (BZ=F) exclu : collecte automatisée interdite",
       "test": "Voir D-0075",
       "licence": "Domaine public, citation demandée (tag FRED de DCOILBRENTEU, source EIA)",
-      "remarque": "Même substitut que D-0075 : ces deux lignes ne font plus qu'une série, ce qui rejoint Vincent (pas une deuxième innovation indépendante)."
+      "remarque": "Même substitut que D-0075 : ces deux lignes ne font plus qu'une série, ce qui rejoint la note de revue (pas une deuxième innovation indépendante)."
     },
     {
       "code": "D-0133",

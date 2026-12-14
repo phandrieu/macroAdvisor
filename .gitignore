@@ -2,8 +2,11 @@ node_modules/
 dist/
 .env
 .env.*
+!.env.example
 data/local/
 
 __pycache__/
 *.pyc
 .impeccable/
+
+.venv/

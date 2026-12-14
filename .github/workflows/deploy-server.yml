@@ -1,0 +1,52 @@
+name: Déployer sur commercial.nuptialogos.fr
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://macroadvisor.centrale.andrieu.pro
+    env:
+      DEPLOY_HOST: commercial.nuptialogos.fr
+      DEPLOY_USER: deploy
+      DEPLOY_ROOT: /var/www/macroadvisor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Configurer SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Publier la version
+        run: |
+          release="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          ssh_cmd="ssh -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          # Copie dans un nouveau dossier, puis bascule atomique du lien « current ».
+          rsync -az --delete -e "$ssh_cmd" ./dist/ "$target:$DEPLOY_ROOT/releases/$release/"
+          $ssh_cmd "$target" "set -e
+            cd '$DEPLOY_ROOT'
+            ln -sfn 'releases/$release' current.tmp
+            mv -Tf current.tmp current
+            ls -1dt releases/* | tail -n +6 | xargs -r rm -rf"
+      - name: Vérifier le site
+        run: curl -fsS --retry 5 --retry-delay 3 "https://$DEPLOY_HOST/api/workshop.json" -o /dev/null

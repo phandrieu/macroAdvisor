@@ -5,7 +5,7 @@ La base PostgreSQL (18.7) stocke deux choses :
 1. **Le classeur de revue quantitative** (`CENTRALE_FINAL_QUANT_REVIEW.xlsx`). Il contient le catalogue des séries du Rate Strategist, leurs producteurs, leurs fournisseurs et leurs droits, ainsi que la contre-revue complète.
 2. **La note de revue** (`Note_Quant_Centrale.docx`) : le texte, les questions-réponses, les corrections, les retours par série, les exigences par résultat envisagé et la bibliographie.
 
-La base est aussi prête à recevoir les **valeurs** des séries. Elles sont stockées point-in-time, avec chaque publication et chaque révision, ainsi que les consensus, les modèles et leurs prédictions. Ces tables sont vides tant qu'aucune ingestion n'a été branchée (voir [point-in-time.md](point-in-time.md)).
+Elle stocke aussi les **valeurs** des séries, récupérées auprès des API publiques par `python -m db ingest` ([ingestion.md](ingestion.md)). Elles sont stockées point-in-time, avec chaque publication et chaque révision, à côté des consensus, des modèles et de leurs prédictions (voir [point-in-time.md](point-in-time.md)).
 
 La référence exhaustive (chaque table, colonne, contrainte, index, type énuméré et fonction) est générée depuis la base : [schema.md](schema.md).
 
@@ -14,8 +14,8 @@ La référence exhaustive (chaque table, colonne, contrainte, index, type énum�
 | Schéma | Contenu | Rempli par |
 |---|---|---|
 | `ref` | Référentiels : zones géographiques, unités, régimes de marché, producteurs (feuille *Producteurs*), fournisseurs et leurs droits d'usage (feuille *Fournisseurs*) | migrations et chargeur |
-| `catalog` | Catalogue des séries (feuille *Données*, une ligne par série) et ses tables filles : politique de révision, fourniture, codes officiels, liens, régimes, séries liées, cellules « À vérifier », dictionnaire des champs (feuille *Variables*) | chargeur |
-| `obs` | Valeurs point-in-time : charges brutes, vintages (publications), observations, contrats à terme, calendrier de publication, consensus. Vues : première publication, dernière valeur, surprise | ingestion (à venir) |
+| `catalog` | Catalogue des séries (feuille *Données*, une ligne par série) et ses tables filles : politique de révision, fourniture, codes officiels, liens, régimes, séries liées, cellules « À vérifier », dictionnaire des champs (feuille *Variables*), route d'ingestion de chaque série (`catalog.series_source`) | chargeur et ingestion |
+| `obs` | Valeurs point-in-time : charges brutes, vintages (publications), observations, contrats à terme, calendrier de publication, consensus, journal d'ingestion. Vues : première publication, dernière valeur, surprise | ingestion ([ingestion.md](ingestion.md)) |
 | `quant` | Résultats envisagés (C01, C11…), séries rattachées, spécifications de modèle, exécutions, prédictions, évaluations | chargeur (résultats envisagés) et modèles |
 | `review` | Toutes les feuilles de revue du classeur et toute la note de revue | chargeur |
 | `agent` | Interface de lecture pour les agents : vues et fonctions qui renvoient du JSON avec un statut. Rôle `macro_agent_ro` en lecture seule | migrations |
@@ -126,5 +126,6 @@ Chaque schéma a son diagramme détaillé dans [schema.md](schema.md).
 | `0007_catalog_sheet_view.sql` | Vue `catalog.v_series_sheet` (feuille *Données* reconstruite) |
 | `0008_agent.sql` | Schéma `agent`, fonctions et rôle lecture seule |
 | `0009_column_comments.sql` | Commentaires des colonnes restantes : chaque colonne est documentée |
+| `0010_ingestion.sql` | Fournisseurs de l'ingestion, route de chaque série (`catalog.series_source`), journal (`obs.ingest_run`), avertissements et fiche série enrichis |
 
 `python -m db migrate` applique les fichiers dans l'ordre et enregistre leur somme SHA-256 dans `public.schema_migration`. Une migration déjà appliquée ne doit jamais être modifiée : ajoutez un nouveau fichier numéroté, avec un `COMMENT ON` pour chaque objet créé. Le test `test_every_column_is_documented` et le contrôle de fraîcheur de `schema.md` en CI le vérifient (voir [AGENTS.md](../../AGENTS.md)).

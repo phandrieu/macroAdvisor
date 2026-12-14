@@ -2,12 +2,16 @@
 
 | Document | Pour qui | Contenu |
 |---|---|---|
-| [../README.md](../README.md) | tout le monde | Présentation, démarrage, déploiement |
+| [../README.md](../README.md) | tout le monde | Présentation, démarrage, déploiement (résumé) |
 | [../AGENTS.md](../AGENTS.md) | contributeurs et agents de code | Consignes : tests obligatoires, documentation, données, commits |
 | [database/README.md](database/README.md) | développeurs | Installer, charger et vérifier la base, commandes, variables |
 | [database/architecture.md](database/architecture.md) | développeurs, analystes | Schémas, diagramme d'ensemble, choix de conception |
 | [database/schema.md](database/schema.md) | développeurs, agents | Référence complète générée depuis la base |
 | [database/loading.md](database/loading.md) | développeurs | Classeur et note → tables |
+| [database/ingestion.md](database/ingestion.md) | développeurs | Récupération des valeurs depuis les API publiques |
 | [database/point-in-time.md](database/point-in-time.md) | analystes, modélisation | Vintages, règles anti-fuite, ingestion |
 | [agents.md](agents.md) | utilisateurs d'agents | Serveur MCP, outils, interface SQL, sécurité |
+| [deployment.md](deployment.md) | mainteneurs | Production : workflow, Docker, Caddy, secrets, préparation du serveur |
+| [chatbot.md](chatbot.md) | développeurs, utilisateurs | Onglet Assistant : chat Claude + OpenUI, réglages, sécurité |
+| [../data/sources/README.md](../data/sources/README.md) | développeurs, analystes | Routes d'accès API testées des 22 séries |
 | [../data/research/README.md](../data/research/README.md) | tout le monde | Dictionnaire des CSV de recherche du kit |

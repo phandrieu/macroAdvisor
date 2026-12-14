@@ -1,12 +1,14 @@
 import { spawn } from "node:child_process"
 import { dirname } from "node:path"
+import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 
 const frontend = import.meta.dirname
 const repo = dirname(frontend)
 const apiPort = 4178
+const chatPort = Number(process.env.CHAT_PORT ?? 4179)
 
-// En dev, Vite lance l’API Python et lui transmet /api.
+// En dev, Vite lance l’API Python et lui transmet /api ; /api/chat va au serveur de chat (npm run chat).
 const pythonApi = (): Plugin => ({
   name: "python-api",
   apply: "serve",
@@ -24,7 +26,12 @@ export default defineConfig({
   root: frontend,
   base: "./",
   publicDir: false,
-  plugins: [pythonApi()],
-  server: { proxy: { "/api": `http://127.0.0.1:${apiPort}` } },
+  plugins: [react(), pythonApi()],
+  server: {
+    proxy: {
+      "/api/chat": `http://127.0.0.1:${chatPort}`,
+      "/api": `http://127.0.0.1:${apiPort}`,
+    },
+  },
   build: { outDir: `${repo}/dist`, emptyOutDir: true },
 })

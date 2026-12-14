@@ -7,6 +7,7 @@ PostgreSQL 18.7 dans Docker. Elle stocke le catalogue des séries du Rate Strate
 | [architecture.md](architecture.md) | Schémas, diagramme d'ensemble, choix de conception, migrations |
 | [schema.md](schema.md) | Référence générée : chaque table, colonne, contrainte, index, type énuméré et fonction, et un diagramme par schéma |
 | [loading.md](loading.md) | Chargement du classeur et de la note : correspondance feuille → table, règles de conversion, vérification |
+| [ingestion.md](ingestion.md) | Récupération des valeurs depuis les API : routes, vintages, clés, quotas |
 | [point-in-time.md](point-in-time.md) | Vintages, règles anti-fuite, recettes SQL, contrat d'ingestion et droits |
 | [../agents.md](../agents.md) | Serveur MCP et interface SQL pour les agents |
 
@@ -25,6 +26,7 @@ Copiez les deux sources dans `data/local/sources/` (ignoré par git, à ne jamai
 ```sh
 npm run db:setup        # migrations, chargement, contrôle aller-retour
 npm run db:agent-user   # login lecture seule pour les agents
+npm run db:ingest       # valeurs depuis les API (FRED_API_KEY et BONDS_API_KEY dans .env)
 ```
 
 ## Commandes
@@ -38,6 +40,7 @@ npm run db:agent-user   # login lecture seule pour les agents
 | `npm run db:agent-user` | Créer ou mettre à jour le login lecture seule `macro_agent` |
 | `npm run db:test` | Tests d'intégration PostgreSQL |
 | `npm run db:docs` | Régénérer [schema.md](schema.md) depuis la base |
+| `npm run db:ingest` | Récupérer les valeurs depuis les API publiques ([ingestion.md](ingestion.md)) |
 | `.venv/bin/python -m db status` | Migrations appliquées et volumes par table |
 | `.venv/bin/python -m db load --xlsx … --docx …` | Charger d'autres fichiers |
 
@@ -50,7 +53,8 @@ Réinitialiser complètement la base : `docker compose down -v`, puis `npm run d
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` | Conteneur Docker | `macroadvisor`, `macro`, `macro_dev`, `5433` |
 | `DATABASE_URL` | Connexion propriétaire (migrations, chargement) | `postgresql://macro:macro_dev@127.0.0.1:5433/macroadvisor` |
 | `AGENT_DB_USER`, `AGENT_DB_PASSWORD` | Login lecture seule créé par `db:agent-user` | `macro_agent`, aucun |
-| `AGENT_DATABASE_URL` | Connexion du serveur MCP | à défaut, `DATABASE_URL` |
+| `AGENT_DATABASE_URL` | Connexion du serveur MCP et du chat | à défaut, `DATABASE_URL` |
+| `FRED_API_KEY`, `BONDS_API_KEY` | Clés de l'ingestion | aucune |
 
 Le mot de passe `macro_dev` sert uniquement au développement local : le port n'est ouvert que sur `127.0.0.1`. Ne réutilisez pas ces identifiants ailleurs.
 
@@ -67,5 +71,6 @@ Le mot de passe `macro_dev` sert uniquement au développement local : le port n'
 | `db/load.py` | Lecture du classeur et de la note, insertion |
 | `db/verify.py` | Contrôle aller-retour |
 | `db/docs.py` | Génération de `schema.md` |
-| `test/test_db_mappings.py` | Tests unitaires des conversions (lancés par `npm test`) |
+| `db/ingest/` | Ingestion des API publiques ([ingestion.md](ingestion.md)) |
+| `test/test_db_mappings.py`, `test/test_db_ingest.py` | Tests unitaires des conversions et de l'ingestion (lancés par `npm test`) |
 | `test/test_db_integration.py` | Tests d'intégration (lancés par `npm run db:test` et par la CI) |

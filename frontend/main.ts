@@ -83,18 +83,47 @@ function renderIssuer(issuer: Issuer) {
     </div>`
 }
 
+let unmountAssistant: (() => void) | undefined
+
+function setCurrentView(view: string) {
+  document.querySelectorAll<HTMLElement>("nav [data-view]").forEach((item) => {
+    if (item.dataset.view === view) item.setAttribute("aria-current", "page")
+    else item.removeAttribute("aria-current")
+  })
+}
+
+// L'assistant (React + OpenUI, lourd) n'est chargé qu'à l'ouverture de son onglet.
+async function renderAssistant() {
+  document.title = "Workshop · Assistant"
+  setCurrentView("assistant")
+  if (unmountAssistant) return
+  content.innerHTML = '<p role="status">Loading assistant…</p>'
+  try {
+    const { mountAssistant } = await import("./assistant/mount.tsx")
+    if (location.hash !== "#assistant" || unmountAssistant) return
+    content.innerHTML = ""
+    content.classList.add("assistant")
+    unmountAssistant = mountAssistant(content)
+  } catch {
+    content.innerHTML = '<h1>Assistant unavailable</h1><p role="alert">Could not load the assistant.</p>'
+  }
+}
+
 function renderRoute() {
-  if (!snapshot) return
   const route = location.hash.slice(1)
+  if (route === "assistant") return void renderAssistant()
+  if (unmountAssistant) {
+    unmountAssistant()
+    unmountAssistant = undefined
+    content.classList.remove("assistant")
+  }
+  if (!snapshot) return void load()
   const research = route === "research" || route.startsWith("research/")
   const view = research ? "research" : "investment"
   const issuer = research && snapshot.issuers.find((item) => route === `research/${encodeURIComponent(item.id)}`)
   const title = research ? "Research" : "Investment"
   document.title = `Workshop · ${issuer ? issuer.name : title}`
-  document.querySelectorAll<HTMLElement>("nav [data-view]").forEach((item) => {
-    if (item.dataset.view === view) item.setAttribute("aria-current", "page")
-    else item.removeAttribute("aria-current")
-  })
+  setCurrentView(view)
 
   if (issuer) renderIssuer(issuer)
   else if (route.startsWith("research/")) {
@@ -104,6 +133,11 @@ function renderRoute() {
 }
 
 async function load() {
+  if (location.hash === "#assistant") {
+    renderRoute()
+    snapshot = await fetch(new URL("api/workshop.json", document.baseURI)).then((r) => r.ok ? r.json() as Promise<WorkshopSnapshot> : undefined).catch(() => undefined)
+    return
+  }
   content.setAttribute("aria-busy", "true")
   content.innerHTML = '<p role="status">Loading data…</p>'
   try {

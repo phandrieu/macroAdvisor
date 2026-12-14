@@ -86,7 +86,10 @@ def verify(conn, xlsx_path, log=print):
                 v is not None for k, v in r.items() if not k.startswith("_"))])
             if sheet == "Variables":
                 expected = len([r for r in sheets[sheet] if m.parse_int(r.get("N°")) is not None])
-            cur.execute(f"SELECT count(*) FROM {table}")
+            # Producteurs et fournisseurs : seules les lignes venues du classeur (source_row) comptent ;
+            # les fournisseurs ajoutés par l'ingestion (migration 0010) n'ont pas de ligne source.
+            where = " WHERE source_row IS NOT NULL" if table in ("ref.producer", "ref.supplier") else ""
+            cur.execute(f"SELECT count(*) FROM {table}{where}")
             actual = cur.fetchone()[0]
             if actual != expected:
                 errors.append(f"{sheet} : {expected} lignes dans le classeur, {actual} dans {table}")

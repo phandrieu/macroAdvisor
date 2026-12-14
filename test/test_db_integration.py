@@ -23,8 +23,9 @@ except ImportError:
     AVAILABLE = False
 
 
-@unittest.skipUnless(AVAILABLE, "PostgreSQL non joignable ou psycopg absent")
-class PointInTimeTests(unittest.TestCase):
+class FixtureSeriesCase(unittest.TestCase):
+    """Série fictive D-9999 (producteur, fournisseur, politique de révision), annulée après chaque test."""
+
     def setUp(self):
         self.conn = connect()
         self.cur = self.conn.cursor()
@@ -82,6 +83,10 @@ class PointInTimeTests(unittest.TestCase):
             )
         return vintage_id
 
+
+
+@unittest.skipUnless(AVAILABLE, "PostgreSQL non joignable ou psycopg absent")
+class PointInTimeTests(FixtureSeriesCase):
     def test_as_of_returns_the_last_vintage_known_at_that_time(self):
         self.vintage("2026-10-02 12:30+00", "p1", {"2026-08-01": 159000, "2026-09-01": 159150})
         self.vintage("2026-11-06 13:30+00", "p1", {"2026-09-01": 159120, "2026-10-01": 159200})
@@ -213,6 +218,98 @@ class AgentRoleTests(unittest.TestCase):
                 self.skipTest("Catalogue non chargé (npm run db:setup) : normal en CI")
             self.assertEqual(conn.execute("SELECT agent.overview()->>'series_count'").fetchone()[0], "22")
             self.assertEqual(conn.execute("SELECT agent.review_item('F001')->>'status'").fetchone()[0], "ok")
+
+@unittest.skipUnless(AVAILABLE, "PostgreSQL non joignable ou psycopg absent")
+class IngestTests(FixtureSeriesCase):
+    """Ingestion de bout en bout sur la série fictive, avec un faux fournisseur (aucun appel réseau)."""
+
+    def ingest(self, route, body, now):
+        import datetime as dt
+
+        from db import ingest
+
+        calls = []
+
+        def fake_fetch(url, params, headers):
+            calls.append(params)
+            return 200, "application/json", body
+
+        status, vintages, observations, message = ingest.ingest_route(
+            self.conn, route, fetch=fake_fetch, now=dt.datetime.fromisoformat(now), force=True)
+        self.assertEqual(status, "ok", message)
+        return vintages, observations, calls
+
+    def route(self, **extra):
+        import os
+
+        os.environ.setdefault("FRED_API_KEY", "test")
+        route = dict(code="D-9999", adapter="fred_alfred", source_key="PAYEMS", supplier="FRED / ALFRED (Fed de St. Louis)",
+                     unit="thousand_jobs", quote_type="published_value", method="alfred", history_start="2026-01-01",
+                     frequency="monthly", first_stage="p1", revision_stage="benchmark", licence="test")
+        route.update(extra)
+        return route
+
+    def test_alfred_ingestion_is_point_in_time_and_idempotent(self):
+        import json
+
+        body = json.dumps({"observations": [
+            {"realtime_start": "2026-10-02", "realtime_end": "2026-11-05", "date": "2026-09-01", "value": "159150"},
+            {"realtime_start": "2026-11-06", "realtime_end": "9999-12-31", "date": "2026-09-01", "value": "159120"},
+            {"realtime_start": "2026-11-06", "realtime_end": "9999-12-31", "date": "2026-10-01", "value": "159200"},
+        ]}).encode()
+        self.assertEqual(self.ingest(self.route(), body, "2026-12-14T12:00:00+00:00")[:2], (2, 3))
+        self.assertEqual(self.ingest(self.route(), body, "2026-12-15T12:00:00+00:00")[:2], (0, 0))
+        self.cur.execute("SELECT agent.get_observations('D-9999', '2026-10-15')")
+        self.assertEqual([r["value"] for r in self.cur.fetchone()[0]["rows"]], [159150])
+        self.cur.execute("SELECT period_start, value FROM obs.observations_as_of(%s, '2026-11-07') ORDER BY 1", (self.nfp,))
+        self.assertEqual([int(v) for _, v in self.cur.fetchall()], [159120, 159200])
+        self.cur.execute("SELECT agent.describe_series('D-9999')")
+        card = self.cur.fetchone()[0]
+        self.assertEqual(card["source"]["source_key"], "PAYEMS")
+        self.assertEqual(card["stored_values"]["observations"], 3)
+        self.cur.execute("SELECT status, vintages_added FROM obs.ingest_run WHERE series_id = %s ORDER BY run_id", (self.nfp,))
+        self.assertEqual(self.cur.fetchall(), [("ok", 2), ("ok", 0)])
+
+    def test_per_period_correction_and_substitute_warning(self):
+        import json
+
+        route = self.route(adapter="fred", method="per_period", frequency="daily", first_stage="final",
+                           unit="pct_yield", access_status="substitut", substitute_label="rendement de test",
+                           timing={"lag_days": 1, "time": "16:30", "tz": "America/New_York"})
+        first = json.dumps({"observations": [{"date": "2026-12-01", "value": "4.10"}, {"date": "2026-12-02", "value": "4.12"}]}).encode()
+        fixed = json.dumps({"observations": [{"date": "2026-12-01", "value": "4.10"}, {"date": "2026-12-02", "value": "4.13"}]}).encode()
+        self.assertEqual(self.ingest(route, first, "2026-12-14T12:00:00+00:00")[:2], (2, 2))
+        vintages, observations, calls = self.ingest(route, fixed, "2026-12-15T12:00:00+00:00")
+        self.assertEqual((vintages, observations), (1, 1))
+        self.assertEqual(calls[0]["observation_start"], "2026-10-18")  # dernière période stockée moins 45 jours
+        self.cur.execute("SELECT publication_type, available_at FROM obs.vintage WHERE series_id = %s ORDER BY vintage_id DESC LIMIT 1", (self.nfp,))
+        self.assertEqual(self.cur.fetchone()[0], "correction")
+        self.cur.execute("SELECT value FROM obs.observations_as_of(%s, '2026-12-14T13:00:00+00:00') WHERE period_start = '2026-12-02'", (self.nfp,))
+        self.assertEqual(float(self.cur.fetchone()[0]), 4.12)
+        self.cur.execute("SELECT agent.series_warnings(%s)", (self.nfp,))
+        warnings = " ".join(self.cur.fetchone()[0])
+        self.assertIn("substitut", warnings)
+        self.assertIn("Unité des valeurs stockées : pct_yield", warnings)
+
+    def test_errors_are_logged_without_leaking_the_key(self):
+        import datetime as dt
+        import os
+
+        from db import ingest
+
+        os.environ["FRED_API_KEY"] = "cle-secrete-de-test"
+
+        def failing_fetch(url, params, headers):
+            raise RuntimeError("HTTP 500 sur " + ingest.redact(url, params))
+
+        status, *_ , message = ingest.ingest_route(self.conn, self.route(), fetch=failing_fetch,
+                                                   now=dt.datetime(2026, 12, 14, tzinfo=dt.timezone.utc), force=True)
+        self.assertEqual(status, "error")
+        self.cur.execute("SELECT last_error FROM catalog.series_source WHERE series_id = %s", (self.nfp,))
+        last_error = self.cur.fetchone()[0]
+        self.assertIn("HTTP 500", last_error)
+        self.assertNotIn("cle-secrete-de-test", last_error)
+
 
 if __name__ == "__main__":
     unittest.main()

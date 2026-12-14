@@ -1,0 +1,71 @@
+# Production sur le serveur : base, chat et ingestion. Lancé par deploy-server.yml :
+#   docker compose -f deploy/compose.prod.yml --env-file /srv/macroadvisor/.env up -d --build
+# Aucun port n'est public : le chat écoute sur 127.0.0.1:4179, derrière Caddy (deploy/Caddyfile).
+# Voir docs/deployment.md.
+name: macroadvisor
+
+x-db-tools: &db-tools
+  build: { context: .., dockerfile: deploy/db-tools.Dockerfile }
+  image: macroadvisor-db-tools
+  environment:
+    DATABASE_URL: postgresql://macro:${POSTGRES_PASSWORD:?}@db:5432/macroadvisor
+    AGENT_DB_USER: macro_agent
+    AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?}
+    FRED_API_KEY: ${FRED_API_KEY:-}
+    BONDS_API_KEY: ${BONDS_API_KEY:-}
+  depends_on:
+    db: { condition: service_healthy }
+
+services:
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: macroadvisor
+      POSTGRES_USER: macro
+      # Pris en compte seulement à la création du volume : pour changer de mot de passe, ALTER ROLE.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U macro -d macroadvisor"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Commandes ponctuelles : docker compose … run --rm tools python -m db migrate
+  tools:
+    <<: *db-tools
+    profiles: [tools]
+    volumes:
+      # Pièces internes (classeur, note), copiées une fois sur le serveur, jamais dans l'image.
+      - ${SOURCES_DIR:-/srv/macroadvisor/sources}:/app/data/local/sources:ro
+
+  ingest:
+    <<: *db-tools
+    restart: unless-stopped
+    command: ["python", "-m", "db", "ingest", "--every", "6"]
+
+  chat:
+    build: { context: .., dockerfile: deploy/chat.Dockerfile }
+    image: macroadvisor-chat
+    restart: unless-stopped
+    environment:
+      AGENT_DATABASE_URL: postgresql://macro_agent:${AGENT_DB_PASSWORD:?}@db:5432/macroadvisor
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}
+      CHAT_BASIC_AUTH_USER: ${CHAT_BASIC_AUTH_USER:?}
+      CHAT_BASIC_AUTH_PASSWORD: ${CHAT_BASIC_AUTH_PASSWORD:?}
+      CHAT_HOST: 0.0.0.0
+      CHAT_PORT: "4179"
+    ports:
+      - "127.0.0.1:4179:4179"
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4179/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  pgdata:

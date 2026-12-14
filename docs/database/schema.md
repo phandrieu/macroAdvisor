@@ -22,11 +22,13 @@ Légende des colonnes : **PK** clé primaire, **FK** clé étrangère, **NN** no
   - [`catalog.series_regime`](#catalogseries_regime)
   - [`catalog.series_relation`](#catalogseries_relation)
   - [`catalog.series_revision_policy`](#catalogseries_revision_policy)
+  - [`catalog.series_source`](#catalogseries_source)
   - [`catalog.series_supply`](#catalogseries_supply)
   - [`catalog.v_series_sheet`](#catalogv_series_sheet) (vue)
 - [`obs` — Valeurs point-in-time](#schéma-obs)
   - [`obs.consensus`](#obsconsensus)
   - [`obs.contract`](#obscontract)
+  - [`obs.ingest_run`](#obsingest_run)
   - [`obs.observation`](#obsobservation)
   - [`obs.raw_payload`](#obsraw_payload)
   - [`obs.release_schedule`](#obsrelease_schedule)
@@ -327,6 +329,25 @@ erDiagram
     text archive_location
     text mean_revision
   }
+  catalog_series_source {
+    integer series_id PK, FK
+    text access_status
+    integer supplier_id FK
+    text adapter
+    text source_key
+    text source_url
+    text substitute_label
+    text value_unit_code FK
+    ref_quote_type quote_type
+    text vintage_method
+    date history_start
+    text licence
+    text remark
+    timestamp_with_time_zone last_run_at
+    timestamp_with_time_zone last_success_at
+    text last_error
+    date last_period
+  }
   catalog_series_supply {
     integer series_id PK, FK
     integer supplier_id FK
@@ -365,6 +386,9 @@ erDiagram
   catalog_series ||--o{ catalog_series_relation : "related_series_id"
   catalog_series ||--o{ catalog_series_relation : "series_id"
   catalog_series ||--o{ catalog_series_cell_to_verify : "series_id"
+  catalog_series ||--o{ catalog_series_source : "series_id"
+  ref_supplier ||--o{ catalog_series_source : "supplier_id"
+  ref_unit ||--o{ catalog_series_source : "value_unit_code"
 ```
 
 ### `catalog.field_dictionary`
@@ -561,6 +585,40 @@ Contraintes et index :
 - `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id) ON DELETE CASCADE`
 - `PRIMARY KEY (series_id)`
 
+### `catalog.series_source`
+
+Route d'ingestion retenue pour chaque série : fournisseur, clé chez le fournisseur, méthode de vintage, licence. Déclarée dans db/ingest/routes.py, recopiée à chaque ingestion.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `series_id` | `integer` | PK FK NN | Série du catalogue alimentée par cette route. |
+| `access_status` | `text` | NN | direct : la série du catalogue elle-même. substitut : la série gratuite la plus proche, qui n'est pas la même donnée. |
+| `supplier_id` | `integer` | FK NN | Fournisseur effectivement interrogé (peut différer du fournisseur déclaré dans catalog.series_supply). |
+| `adapter` | `text` | NN | Adaptateur de db/ingest/sources.py (fred_alfred, fred, eurostat, ecb, bundesbank, nyfed_acm, bonds_spread). |
+| `source_key` | `text` | NN | Identifiant de la série chez le fournisseur (ex. CPIAUCSL, prc_hicp_fpd FLS RCH_A, IT-DE 10Y). |
+| `source_url` | `text` | NN | URL interrogée, sans clé d'API. |
+| `substitute_label` | `text` |  | Pour un substitut : ce que la valeur stockée représente réellement. |
+| `value_unit_code` | `text` | FK NN | Unité des valeurs stockées par cette route (peut différer de l'unité du catalogue pour un substitut). |
+| `quote_type` | `ref.quote_type` | NN | Nature des valeurs stockées (valeur publiée, valeur calculée…). |
+| `vintage_method` | `text` | NN | alfred : un vintage par date de publication ALFRED (révisions conservées). per_period : un vintage par période, daté par le calendrier de publication, plus un vintage de correction si la valeur change. |
+| `history_start` | `date` | NN | Première période récupérée. |
+| `licence` | `text` | NN | Conditions de réutilisation lues chez le fournisseur pour cette série. |
+| `remark` | `text` |  | Précisions (borne retenue, transformation, limites). |
+| `last_run_at` | `timestamp with time zone` |  | Dernière tentative d'ingestion. |
+| `last_success_at` | `timestamp with time zone` |  | Dernière ingestion réussie. |
+| `last_error` | `text` |  | Message de la dernière erreur, NULL après un succès. |
+| `last_period` | `date` |  | Dernière période de référence stockée. |
+
+Contraintes et index :
+
+- `CHECK ((access_status = ANY (ARRAY['direct'::text, 'substitut'::text])))`
+- `CHECK ((vintage_method = ANY (ARRAY['alfred'::text, 'per_period'::text])))`
+- `CHECK (((access_status = 'direct'::text) OR (substitute_label IS NOT NULL)))`
+- `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id) ON DELETE CASCADE`
+- `FOREIGN KEY (supplier_id) REFERENCES ref.supplier(supplier_id)`
+- `FOREIGN KEY (value_unit_code) REFERENCES ref.unit(code)`
+- `PRIMARY KEY (series_id)`
+
 ### `catalog.series_supply`
 
 Bloc Fournisseur : un seul fournisseur par série.
@@ -686,6 +744,17 @@ erDiagram
     text ctd_isin
     numeric conversion_factor
   }
+  obs_ingest_run {
+    bigint run_id PK
+    integer series_id FK
+    timestamp_with_time_zone started_at
+    timestamp_with_time_zone finished_at
+    text status
+    integer vintages_added
+    integer observations_added
+    bigint payload_id FK
+    text message
+  }
   obs_observation {
     bigint observation_id PK
     bigint vintage_id FK
@@ -757,6 +826,8 @@ erDiagram
   catalog_series ||--o{ obs_release_schedule : "series_id"
   catalog_series ||--o{ obs_consensus : "series_id"
   ref_unit ||--o{ obs_consensus : "unit_code"
+  obs_raw_payload ||--o{ obs_ingest_run : "payload_id"
+  catalog_series ||--o{ obs_ingest_run : "series_id"
 ```
 
 ### `obs.consensus`
@@ -812,6 +883,30 @@ Contraintes et index :
 - `UNIQUE (series_id, root_symbol, contract_month)`
 - `CREATE UNIQUE INDEX contract_series_id_root_symbol_contract_month_key ON obs.contract USING btree (series_id, root_symbol, contract_month)`
 
+### `obs.ingest_run`
+
+Journal de l'ingestion : une ligne par série et par exécution.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `run_id` | `bigint` | PK NN | Identifiant de l'exécution. |
+| `series_id` | `integer` | FK NN | Série traitée. |
+| `started_at` | `timestamp with time zone` | NN défaut `now()` | Début du traitement de la série. |
+| `finished_at` | `timestamp with time zone` |  | Fin du traitement. |
+| `status` | `text` | NN | ok, error ou skipped (route pas encore due, clé absente). |
+| `vintages_added` | `integer` | NN défaut `0` | Vintages créés. |
+| `observations_added` | `integer` | NN défaut `0` | Observations créées. |
+| `payload_id` | `bigint` | FK | Charge brute reçue (empreinte, sans contenu). |
+| `message` | `text` |  | Détail ou message d'erreur (sans clé d'API). |
+
+Contraintes et index :
+
+- `CHECK ((status = ANY (ARRAY['ok'::text, 'error'::text, 'skipped'::text])))`
+- `FOREIGN KEY (payload_id) REFERENCES obs.raw_payload(payload_id)`
+- `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id) ON DELETE CASCADE`
+- `PRIMARY KEY (run_id)`
+- `CREATE INDEX ingest_run_series_idx ON obs.ingest_run USING btree (series_id, started_at DESC)`
+
 ### `obs.observation`
 
 Valeur d'une période de référence dans une publication donnée. La même période apparaît une fois par vintage.
@@ -858,14 +953,14 @@ Réponse brute d'un fournisseur, conservée pour reproduire les transformations.
 | `http_status` | `smallint` |  | Code HTTP reçu. |
 | `content_type` | `text` |  | Type MIME reçu. |
 | `sha256` | `bytea` | NN | Empreinte SHA-256 du contenu : évite les doublons et prouve l'intégrité. |
-| `content` | `bytea` |  | Contenu brut, quand le stockage est autorisé. |
+| `content` | `bytea` |  | Contenu brut, conservé seulement si le stockage est autorisé (storage_allowed = oui) et la réponse légère ; sinon NULL et seule l'empreinte reste. |
 | `storage_path` | `text` |  | Chemin hors base (data/local/…) quand le contenu n'est pas mis en base. |
 | `storage_allowed` | `ref.permission` | NN | Droit de stockage du fournisseur au moment de la récupération (copie de ref.supplier.storage_allowed). |
 | `note` | `text` |  | Remarque libre. |
 
 Contraintes et index :
 
-- `CHECK (((content IS NOT NULL) OR (storage_path IS NOT NULL)))`
+- `CHECK (((content IS NULL) OR (storage_allowed = 'oui'::ref.permission)))`
 - `CHECK ((octet_length(sha256) = 32))`
 - `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id)`
 - `FOREIGN KEY (supplier_id) REFERENCES ref.supplier(supplier_id)`
@@ -2095,7 +2190,8 @@ Vue. Une ligne par série, colonnes utiles à un agent : identité, unité, cale
 
 | Fonction | Retour | Description |
 | --- | --- | --- |
-| `agent.describe_series(p_ref text)` | `jsonb` | Fiche complète d'une série en JSON : catalogue, révisions, fournisseur et droits, codes, liens, relations, cellules à vérifier, constats de revue, résultats liés. |
+| `agent.describe_series(p_ref text)` | `jsonb` | Fiche complète d'une série en JSON : catalogue, révisions, fournisseur et droits, codes, liens, relations, cellules à vérifier, constats de revue, résultats liés, route d'ingestion et valeurs stockées. |
+| `agent.describe_series_catalog(p_ref text)` | `jsonb` | Partie catalogue et revue de la fiche série (appelée par agent.describe_series). |
 | `agent.get_observations(p_ref text, p_as_of timestamp with time zone, p_start date, p_end date, p_limit integer)` | `jsonb` | Valeurs point-in-time d'une série (les plus récentes d'abord), avec unité, quote_type, vintage et avertissements. status = no_data si rien n'était connu à as_of. |
 | `agent.get_revisions(p_ref text, p_period date)` | `jsonb` | Toutes les publications successives d'une même période (première estimation, révisions, republications). |
 | `agent.get_surprises(p_ref text, p_start date, p_end date)` | `jsonb` | Surprises par rapport au consensus pré-annonce pour une série. |

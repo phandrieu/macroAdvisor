@@ -1,0 +1,109 @@
+# Ingestion des valeurs
+
+`python -m db ingest` récupère les valeurs des 22 séries du catalogue auprès des API publiques et les stocke point-in-time dans `obs.*`.
+
+```sh
+npm run db:ingest                                    # toutes les routes
+.venv/bin/python -m db ingest --series D-0001,D-0154 # quelques séries
+.venv/bin/python -m db ingest --force                # ignore les intervalles minimaux
+.venv/bin/python -m db ingest --every 6              # boucle (service de production)
+```
+
+En production, le service Docker `ingest` lance cette boucle toutes les 6 heures : voir [deployment.md](../deployment.md).
+
+Les routes d'accès ont été établies et testées sur la branche `data-table-fixed-income` ([data/sources/README.md](../../data/sources/README.md) et `api_sources.json`). Le code est dans [`db/ingest/`](../../db/ingest/).
+
+| Fichier | Rôle |
+|---|---|
+| `routes.py` | Une route par série : fournisseur, clé chez le fournisseur, méthode de vintage, calendrier, licence |
+| `sources.py` | Adaptateurs : construction de l'appel et lecture de la réponse (fonctions pures) |
+| `plan.py` | Date de disponibilité, stade et type de chaque vintage (fonctions pures) |
+| `store.py` | Écriture idempotente dans `obs.*`, journal, état de la route |
+| `__init__.py` | Boucle sur les routes, appels HTTP avec reprises, une transaction par série |
+
+## Clés d'API
+
+| Variable | Fournisseur | Utilisée pour |
+|---|---|---|
+| `FRED_API_KEY` | FRED / ALFRED (Fed de St. Louis) | CPI, NFP, Philadelphie, GDPNow (vintages), DGS10, fourchette des Fed funds, Brent |
+| `BONDS_API_KEY` | Bonds API (bonds-api.com) | Écart BTP-Bund 10 ans quotidien (D-0234) |
+
+Eurostat, la BCE, la Bundesbank et la Fed de New York ne demandent pas de clé. Les clés vivent dans `.env` en local et dans les secrets GitHub du dépôt pour le déploiement. Elles n'apparaissent ni dans la base, ni dans les journaux : `source_url` et les messages d'erreur remplacent `api_key` par `***`, ce que vérifie un test. Une clé absente met la série en erreur avec un message explicite, et les autres séries continuent.
+
+## Routes
+
+Une seule route par série : mélanger deux fournisseurs dans les mêmes périodes fausserait les vintages.
+
+| Série | Fournisseur, clé | Accès | Méthode | Depuis |
+|---|---|---|---|---|
+| D-0001 à D-0004 (CPI, core, SA et NSA) | ALFRED `CPIAUCSL`, `CPIAUCNS`, `CPILFESL`, `CPILFENS` | direct | alfred | 2000 |
+| D-0016 (HICP flash, taux annuel) | Eurostat `prc_hicp_fpd`, release FLS, RCH_A | direct | per_period | 2026 (table ECOICOP 2) |
+| D-0017 (HICP définitif, indice) | Eurostat `prc_hicp_fpd`, release FIN, I25 | direct | per_period | 2000 |
+| D-0154 (NFP) | ALFRED `PAYEMS` | direct | alfred | 2000 |
+| D-0093 (ISM manufacturier) | ALFRED `GACDFSA066MSFRBPHI` | substitut : enquête de la Fed de Philadelphie | alfred | 2000 |
+| D-0253 (Fed funds) | FRED `DFEDTARU` (borne haute) | direct | per_period | 2008-12-16 |
+| D-0263 (taux de dépôt BCE) | BCE `FM/D.U2.EUR.4F.KR.DFR.LEV` | direct | per_period | 2015 |
+| D-0264 (€STR) | BCE `EST/B.EU000A2X2A25.WT` | direct | per_period | 2019-10 |
+| D-0381 (future Bund) | Bundesbank, rendement 10 ans de la courbe | substitut | per_period | 2015 |
+| D-0349, D-0396, D-0375 (UST 10 ans OTC, TNX, future T-Note) | FRED `DGS10` | substitut | per_period | 2015 |
+| D-0397 (UST 10 ans par) | FRED `DGS10` | direct | per_period | 2015 |
+| D-0234 (écart BTP-Bund) | Bonds API `/spread` IT-DE 10Y | direct | per_period | 2015 |
+| D-0189 (prime de terme ACM) | Fed de New York, `ACMTermPremium.xls`, colonne `ACMTP10` | direct | per_period | 2015 |
+| D-0152 (GDPNow) | ALFRED `GDPNOW` | direct | alfred | 2011 |
+| D-0075, D-0395 (Brent ICE, NYMEX) | FRED `DCOILBRENTEU` (spot EIA) | substitut | per_period | 2015 |
+| D-0133 (ZEW) | Eurostat `ei_bssi_m_r2`, ESI Allemagne | substitut | per_period | 2000 |
+
+Deux écarts avec `api_sources.json` :
+
+- les CPI passent par ALFRED plutôt que par l'API BLS v1, pour avoir les vintages et éviter la limite de 25 requêtes par jour ;
+- l'écart BTP-Bund passe par Bonds API, qui le donne au jour le jour alors que la BCE ne le donne que par mois.
+
+La route de chaque série est recopiée dans `catalog.series_source` à chaque ingestion, avec son état : dernière tentative, dernier succès, dernière erreur et dernière période. Un **substitut** n'est pas la série du catalogue. `agent.series_warnings` le rappelle à chaque lecture, avec l'unité réellement stockée et la licence du fournisseur interrogé.
+
+## Vintages
+
+**alfred** : ALFRED donne, pour chaque valeur, la date à partir de laquelle elle était publiée (`realtime_start`).
+
+- Un vintage est créé par date, à l'heure de publication du catalogue, par exemple 8 h 30 à New York pour les NFP.
+- Un vintage qui publie une nouvelle période prend le stade `first_stage` (`p1`, `final`, `nowcast_update`). Un vintage qui ne fait que réviser prend le stade `revision_stage` (`benchmark`, `seasonal_revision`).
+- Chaque vintage ne stocke que les valeurs qu'il publie ou révise. `obs.observations_as_of` reconstitue l'état complet.
+- L'historique complet est relu à chaque passe (quelques centaines de Ko par série), car le stade d'un vintage ne se calcule bien qu'avec tout l'historique.
+- Quand ALFRED charge en bloc de nombreuses périodes d'un coup (série ajoutée après coup, par exemple GDPNow en mai 2016), ce premier vintage est marqué `is_reconstructed` : les vraies dates de publication antérieures sont inconnues.
+
+**per_period** : séries non révisées, ou dont le fournisseur ne garde pas les versions.
+
+- La valeur d'une période devient publique à la fin de la période, plus le délai `timing` de la route. À défaut, on prend le calendrier du catalogue (`publication_lag_days`, `release_time`, `release_timezone`).
+- Le rattrapage d'historique est marqué `is_reconstructed` : il a été récupéré plus de 3 jours après la publication estimée.
+- Une valeur déjà stockée qui change chez le fournisseur crée un vintage de **correction**, daté de l'heure de récupération, avec l'ancienne valeur en note. C'est le cas d'une republication €STR ou d'un fichier ACM remplacé.
+- Chaque passe redemande depuis la dernière période stockée moins 45 jours, pour voir les corrections récentes.
+
+Dans tous les cas, `available_at` n'est jamais postérieur à l'heure de récupération : une valeur qu'on a vue était publique.
+
+Contrôles sur les données réelles (14/12/2026) :
+
+- l'indice CPI SA de juin 2025 vaut 321,500 au 31/01/2026 et 321,435 au 15/03/2026 ;
+- la variation P1 des NFP de novembre 2026 vaut −6 milliers à vintage commun.
+
+Ces deux résultats sont ceux trouvés sur la branche `data-table-fixed-income`.
+
+## Idempotence et réponses brutes
+
+- L'écriture se fait en trois requêtes par série : COPY dans une table temporaire, insertion des vintages manquants, insertion des observations manquantes. Les clés uniques de `obs.vintage` et `obs.observation` rendent une relance sans effet.
+- Chaque réponse est tracée dans `obs.raw_payload` par son empreinte SHA-256. Son contenu n'est conservé que si le fournisseur autorise le stockage (`storage_allowed = oui`) et si elle pèse 1 Mo au plus.
+- Chaque série et chaque passe laissent une ligne dans `obs.ingest_run` : statut, volumes ajoutés, message.
+
+## Quotas
+
+| Fournisseur | Limite | Usage par passe |
+|---|---|---|
+| FRED | 120 requêtes par minute | 13 appels |
+| Bonds API (Starter) | 1 000 requêtes par mois | 1 appel par jour au plus (`min_interval_hours = 20`), plus un appel par année d'historique au premier chargement |
+| Fed de New York | aucune | 1 fichier de 10 Mo par jour au plus (`min_interval_hours = 20`) |
+| Eurostat, BCE, Bundesbank | aucune publiée | 1 appel par série |
+
+## Ajouter une série ou une source
+
+1. Ajouter la route dans `db/ingest/routes.py`. Pour une nouvelle source, ajouter un adaptateur `request` / `parse` dans `sources.py`, et son fournisseur dans `ref.supplier` par une migration, avec les droits lus chez lui.
+2. Ajouter un test de lecture sur un extrait de réponse réelle dans `test/test_db_ingest.py`.
+3. Lancer `npm test`, `npm run db:test` et `npm run db:ingest -- --series CODE --force`. Contrôler une valeur connue avec `obs.observations_as_of`.
+4. Mettre à jour le tableau des routes ci-dessus.

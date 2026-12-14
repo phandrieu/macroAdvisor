@@ -1,0 +1,307 @@
+// Chat « Assistant » : Claude Opus répond aux questions sur la base, avec les outils de mcp/tools.ts.
+//
+// POST /api/chat     corps AG-UI ({ messages } au format OpenAI), réponse en flux SSE AG-UI.
+// GET  /api/chat/session   vérifie l'identifiant (le front l'appelle avant d'ouvrir le chat).
+// GET  /api/health   sans authentification, pour la supervision.
+//
+// Les réponses de Claude sont écrites en OpenUI Lang et rendues par @openuidev/react-ui dans le front.
+// Voir docs/chatbot.md.
+
+import { timingSafeEqual } from 'node:crypto';
+import http from 'node:http';
+import Anthropic from '@anthropic-ai/sdk';
+import { openuiChatLibrary, openuiChatPromptOptions } from '@openuidev/react-ui/genui-lib';
+import { z } from 'zod';
+import { createDb, INSTRUCTIONS, runTool, TOOLS, type Db } from '../mcp/tools.ts';
+
+export const MODEL = 'claude-opus-5-5';
+export const MAX_TURNS = 10;
+export const MAX_HISTORY = 24;
+export const MAX_MESSAGE_CHARS = 8_000;
+export const MAX_BODY_BYTES = 512_000;
+export const MAX_CONCURRENT_RUNS = 3;
+
+type Message = Anthropic.Beta.BetaMessage;
+type MessageParam = Anthropic.Beta.BetaMessageParam;
+type StreamParams = Anthropic.Beta.MessageCreateParamsStreaming;
+
+/** Un tour de modèle : envoie la requête, transmet le texte au fil de l'eau, rend le message complet. */
+export type StreamTurn = (params: StreamParams, signal: AbortSignal, onText: (delta: string) => void) => Promise<Message>;
+
+export function anthropicStreamTurn(client = new Anthropic()): StreamTurn {
+  return async (params, signal, onText) => {
+    const stream = client.beta.messages.stream(params, { signal });
+    stream.on('text', onText);
+    return stream.finalMessage();
+  };
+}
+
+/** Outils Claude : mêmes noms, descriptions et schémas que le serveur MCP. */
+export const CLAUDE_TOOLS: Anthropic.Beta.BetaTool[] = TOOLS.map((def) => {
+  const { $schema: _ignored, ...schema } = z.toJSONSchema(z.object(def.input)) as Record<string, unknown>;
+  return {
+    name: def.name,
+    description: def.description,
+    input_schema: schema as Anthropic.Beta.BetaTool.InputSchema,
+    // Les arguments arrivent en flux ; runTool les revalide avec zod avant toute requête.
+    eager_input_streaming: true,
+  };
+});
+
+const CHAT_RULES = `
+Tu réponds dans l'onglet « Assistant » du site macroAdvisor, à des membres de l'équipe.
+- Réponds dans la langue de la question.
+- Appelle d'abord les outils, sans écrire de texte avant les appels : ta réponse visible est un seul programme openui-lang, écrit après le dernier appel.
+- Chaque valeur citée vient d'un outil. Donne la série (D-xxxx), la période, la date de publication et l'unité.
+- Recopie les avertissements des outils (substitut, unité, licence, données reconstituées) dans la réponse.
+- Si l'outil ne renvoie rien ou une erreur, dis-le ; n'invente aucune valeur.
+- Préfère un tableau ou un graphique court à un long texte. 200 lignes au plus dans un tableau.`;
+
+export function systemPrompt(today: string): Anthropic.Beta.BetaTextBlockParam[] {
+  const openui = openuiChatLibrary.prompt(openuiChatPromptOptions);
+  return [
+    { type: 'text', text: `${INSTRUCTIONS}\n${CHAT_RULES}\n\n${openui}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `Date du jour : ${today}.` },
+  ];
+}
+
+// ---------- Historique envoyé par le front (format OpenAI) ----------
+
+const IncomingMessage = z.object({ role: z.string(), content: z.unknown().optional() }).loose();
+export const ChatRequest = z.object({ threadId: z.string().optional(), runId: z.string().optional(), messages: z.array(IncomingMessage).min(1) }).loose();
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (part && typeof part === 'object' && 'text' in part && typeof part.text === 'string' ? part.text : ''))
+      .join('');
+  }
+  return '';
+}
+
+/**
+ * Garde les tours utilisateur/assistant avec du texte, fusionne les tours consécutifs d'un même rôle,
+ * commence par l'utilisateur, coupe les textes trop longs et ne garde que les MAX_HISTORY derniers tours.
+ * Les appels d'outils des tours précédents ne sont pas renvoyés : Claude les refait au besoin.
+ */
+export function toClaudeHistory(messages: z.infer<typeof IncomingMessage>[]): MessageParam[] {
+  const turns: { role: 'user' | 'assistant'; text: string }[] = [];
+  for (const message of messages) {
+    if (message.role !== 'user' && message.role !== 'assistant') continue;
+    const text = textOf(message.content).trim().slice(0, MAX_MESSAGE_CHARS);
+    if (!text) continue;
+    const last = turns.at(-1);
+    if (last?.role === message.role) last.text += `\n\n${text}`;
+    else turns.push({ role: message.role, text });
+  }
+  let kept = turns.slice(-MAX_HISTORY);
+  while (kept.length && kept[0].role !== 'user') kept = kept.slice(1);
+  return kept.map((turn) => ({ role: turn.role, content: turn.text }));
+}
+
+// ---------- Boucle d'outils, traduite en événements AG-UI ----------
+
+type Emit = (event: Record<string, unknown>) => void;
+
+export async function runChat(options: {
+  history: MessageParam[];
+  streamTurn: StreamTurn;
+  db: Db;
+  emit: Emit;
+  signal: AbortSignal;
+  today: string;
+  threadId: string;
+  runId: string;
+}): Promise<void> {
+  const { history, streamTurn, db, emit, signal, threadId, runId } = options;
+  const messageId = crypto.randomUUID();
+  const system = systemPrompt(options.today);
+  let wroteText = false;
+
+  emit({ type: 'RUN_STARTED', threadId, runId });
+  emit({ type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' });
+  try {
+    for (let turn = 0; ; turn++) {
+      if (turn === MAX_TURNS) throw new UserFacingError("Trop d'appels d'outils pour une seule question : reformulez plus précisément.");
+      let turnText = '';
+      const message = await streamTurn(
+        {
+          model: MODEL,
+          max_tokens: 32_000,
+          output_config: { effort: 'medium' },
+          // Si Opus refuse, l'API rejoue la demande sur le modèle de repli prévu pour ce motif.
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          system,
+          tools: CLAUDE_TOOLS,
+          messages: history,
+          stream: true,
+        },
+        signal,
+        (delta) => {
+          // Un nouveau tour ne doit pas coller son programme au précédent.
+          if (!turnText && wroteText) emit({ type: 'TEXT_MESSAGE_CONTENT', messageId, delta: '\n' });
+          turnText += delta;
+          wroteText = true;
+          emit({ type: 'TEXT_MESSAGE_CONTENT', messageId, delta });
+        },
+      );
+
+      if (message.stop_reason === 'refusal') throw new UserFacingError('Claude a refusé cette demande.');
+      if (message.stop_reason === 'max_tokens') throw new UserFacingError('Réponse trop longue, interrompue : demandez un résultat plus court.');
+      const calls = message.content.filter((block): block is Anthropic.Beta.BetaToolUseBlock => block.type === 'tool_use');
+      if (message.stop_reason !== 'tool_use' || calls.length === 0) break;
+
+      history.push({ role: 'assistant', content: message.content });
+      const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      for (const call of calls) {
+        emit({ type: 'TOOL_CALL_START', toolCallId: call.id, toolCallName: call.name, parentMessageId: messageId });
+        emit({ type: 'TOOL_CALL_ARGS', toolCallId: call.id, delta: JSON.stringify(call.input) });
+        emit({ type: 'TOOL_CALL_END', toolCallId: call.id });
+        const result = await runTool(db, call.name, call.input);
+        emit({ type: 'TOOL_CALL_RESULT', messageId: crypto.randomUUID(), toolCallId: call.id, content: result.text, role: 'tool' });
+        results.push({ type: 'tool_result', tool_use_id: call.id, content: result.text, is_error: result.isError });
+      }
+      // Tous les résultats d'un tour dans un seul message utilisateur.
+      history.push({ role: 'user', content: results });
+    }
+    emit({ type: 'TEXT_MESSAGE_END', messageId });
+    emit({ type: 'RUN_FINISHED', threadId, runId });
+  } catch (error) {
+    if (signal.aborted) return;
+    emit({ type: 'TEXT_MESSAGE_END', messageId });
+    emit({ type: 'RUN_ERROR', message: publicMessage(error) });
+  }
+}
+
+class UserFacingError extends Error {}
+
+export function publicMessage(error: unknown): string {
+  if (error instanceof UserFacingError) return error.message;
+  if (error instanceof Anthropic.RateLimitError) return "Limite d'appels à Claude atteinte : réessayez dans une minute.";
+  if (error instanceof Anthropic.AuthenticationError) return "Clé Claude invalide côté serveur : prévenez l'administrateur.";
+  if (error instanceof Anthropic.APIError && (error.status ?? 0) >= 500) return 'Claude est indisponible pour le moment : réessayez plus tard.';
+  console.error('[chat]', error instanceof Error ? `${error.name}: ${error.message}` : error);
+  return 'Erreur pendant la réponse. Réessayez ; si cela persiste, prévenez l’administrateur.';
+}
+
+// ---------- Authentification ----------
+
+export type Credentials = { user: string; password: string };
+
+function sameText(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export function isAuthorized(header: string | undefined, expected: Credentials): boolean {
+  const match = /^Basic\s+(\S+)$/i.exec(header ?? '');
+  if (!match) return false;
+  const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+  const colon = decoded.indexOf(':');
+  if (colon < 0) return false;
+  // Les deux comparaisons ont lieu dans tous les cas : pas de court-circuit révélateur.
+  const userOk = sameText(decoded.slice(0, colon), expected.user);
+  const passwordOk = sameText(decoded.slice(colon + 1), expected.password);
+  return userOk && passwordOk;
+}
+
+// ---------- Serveur HTTP ----------
+
+export function createChatServer(options: { streamTurn: StreamTurn; db: Db; credentials: Credentials; today?: () => string }): http.Server {
+  const today = options.today ?? (() => new Date().toISOString().slice(0, 10));
+  let running = 0;
+
+  const json = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+    res.end(JSON.stringify(body));
+  };
+
+  async function readBody(req: http.IncomingMessage): Promise<string | null> {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) return null;
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  async function chat(req: http.IncomingMessage, res: http.ServerResponse) {
+    const raw = await readBody(req);
+    if (raw === null) return json(res, 413, { error: 'Requête trop volumineuse' });
+    let body: z.infer<typeof ChatRequest>;
+    try {
+      body = ChatRequest.parse(JSON.parse(raw));
+    } catch {
+      return json(res, 400, { error: 'Corps invalide : { messages: [...] } attendu' });
+    }
+    const history = toClaudeHistory(body.messages);
+    if (history.at(-1)?.role !== 'user') return json(res, 400, { error: 'Le dernier message doit venir de l’utilisateur' });
+    if (running >= MAX_CONCURRENT_RUNS) return json(res, 429, { error: 'Trop de questions en cours : réessayez dans un instant.' });
+
+    running++;
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    try {
+      await runChat({
+        history,
+        streamTurn: options.streamTurn,
+        db: options.db,
+        emit: (event) => {
+          if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+        },
+        signal: abort.signal,
+        today: today(),
+        threadId: body.threadId ?? crypto.randomUUID(),
+        runId: body.runId ?? crypto.randomUUID(),
+      });
+    } finally {
+      running--;
+      res.end(); // fermer le flux est ce qui arrête l'indicateur « en cours » côté interface
+    }
+  }
+
+  return http.createServer((req, res) => {
+    const path = (req.url ?? '/').split('?')[0];
+    if (req.method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok' });
+    if (!path.startsWith('/api/chat')) return json(res, 404, { error: 'Introuvable' });
+    if (!isAuthorized(req.headers.authorization, options.credentials)) {
+      // Pas de WWW-Authenticate : le front affiche son propre formulaire au lieu de la fenêtre du navigateur.
+      return json(res, 401, { error: 'Identifiant ou mot de passe incorrect' });
+    }
+    if (req.method === 'GET' && path === '/api/chat/session') return json(res, 200, { status: 'ok', model: MODEL });
+    if (req.method === 'POST' && path === '/api/chat') {
+      return void chat(req, res).catch((error) => {
+        console.error('[chat]', error);
+        if (!res.headersSent) json(res, 500, { error: 'Erreur interne' });
+        else res.end();
+      });
+    }
+    return json(res, 405, { error: 'Méthode non permise' });
+  });
+}
+
+// ---------- Lancement : node --env-file-if-exists=.env server/chat.ts ----------
+
+if (import.meta.main) {
+  const user = process.env.CHAT_BASIC_AUTH_USER;
+  const password = process.env.CHAT_BASIC_AUTH_PASSWORD;
+  if (!user || !password || password.length < 12) {
+    console.error('Définissez CHAT_BASIC_AUTH_USER et CHAT_BASIC_AUTH_PASSWORD (12 caractères au moins) dans .env.');
+    process.exit(1);
+  }
+  if (!process.env.ANTHROPIC_API_KEY) console.warn('ANTHROPIC_API_KEY absente : le SDK cherchera un profil `ant auth login`.');
+  const port = Number(process.env.CHAT_PORT ?? 4179);
+  const host = process.env.CHAT_HOST ?? '127.0.0.1';
+  const db = createDb('macroadvisor-chat');
+  const server = createChatServer({ streamTurn: anthropicStreamTurn(), db, credentials: { user, password } });
+  server.listen(port, host, () => console.log(`Chat : http://${host}:${port}/api/chat (modèle ${MODEL})`));
+  const stop = () => server.close(() => void db.pool.end().then(() => process.exit(0)));
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}

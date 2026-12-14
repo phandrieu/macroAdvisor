@@ -8,6 +8,8 @@
       "node"
     ],
     "strict": true,
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
     "noEmit": true,
     "lib": [
       "ES2023",

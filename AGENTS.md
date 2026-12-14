@@ -32,7 +32,7 @@ Aucun changement n'est terminé sans test.
    npm run mcp:smoke   # serveur MCP de bout en bout (si la base est chargée)
    ```
    Recopiez les résultats dans la section « Résultats des tests » de la pull request.
-3. **Avant chaque déploiement**, la CI rejoue tout. Les workflows `deploy.yml` et `deploy-server.yml` appellent `.github/workflows/tests.yml`, et leur job `deploy` dépend du job `tests` (`needs: tests`). Ce workflow lance `npm test` et `npm run build`, puis, sur une base PostgreSQL vierge, les migrations (deux fois, pour vérifier qu'elles sont idempotentes), les tests d'intégration et le contrôle de fraîcheur de `docs/database/schema.md`.
+3. **Avant chaque déploiement**, la CI rejoue tout. Le seul workflow de déploiement, `deploy-server.yml` (« Déployer sur macroadvisor.centrale.andrieu.pro »), appelle `.github/workflows/tests.yml`, et son job `deploy` dépend du job `tests` (`needs: tests`). Il n'y a pas de déploiement sur GitHub Pages. Ce workflow lance `npm test` et `npm run build`, puis, sur une base PostgreSQL vierge, les migrations (deux fois, pour vérifier qu'elles sont idempotentes), les tests d'intégration et le contrôle de fraîcheur de `docs/database/schema.md`.
    - Ne déployez jamais à la main et ne contournez pas la CI. On ne déploie que depuis `main`, après fusion d'une PR dont la vérification est verte.
    - Ne supprimez pas `needs: tests`, ne désactivez pas un test et ne marquez pas un test « skip » pour faire passer un déploiement. Si un test est faux, corrigez-le dans la même PR et expliquez pourquoi.
    - Tout nouveau workflow de déploiement appelle aussi `tests.yml` et en dépend.

@@ -1,6 +1,6 @@
-# Tests obligatoires. Appelé par check.yml (pull requests) et par chaque workflow
-# de déploiement (job « tests », dont dépend le job « deploy ») : aucun déploiement
-# ne part si un seul de ces jobs échoue. Voir AGENTS.md, section « Tests ».
+# Tests obligatoires. Appelé par check.yml (pull requests) et par deploy-server.yml
+# (job « tests », dont dépend le job « deploy ») : aucun déploiement ne part si un
+# seul de ces jobs échoue. Voir AGENTS.md, section « Tests ».
 name: Tests
 on:
   workflow_call:

@@ -81,7 +81,7 @@ npm run db:verify   # base et classeur identiques, cellule par cellule
 npm run mcp:smoke   # serveur MCP de bout en bout
 ```
 
-La CI ([tests.yml](.github/workflows/tests.yml)) lance `npm test` et `npm run build`. Elle applique ensuite les migrations sur une base PostgreSQL vierge, lance les tests d'intégration et vérifie que [docs/database/schema.md](docs/database/schema.md) est à jour. Elle tourne sur chaque pull request, et les deux workflows de déploiement en dépendent.
+La CI ([tests.yml](.github/workflows/tests.yml)) lance `npm test` et `npm run build`. Elle applique ensuite les migrations sur une base PostgreSQL vierge, lance les tests d'intégration et vérifie que [docs/database/schema.md](docs/database/schema.md) est à jour. Elle tourne sur chaque pull request et avant chaque déploiement sur macroadvisor.centrale.andrieu.pro.
 
 ## Travailler en équipe
 
@@ -96,15 +96,16 @@ Les [CSV de recherche](data/research/) sont inclus dans le clone. Ils donnent le
 
 Le classeur de revue quantitative et la note de revue sont des pièces internes. Ils restent dans `data/local/sources/` et ne sont jamais commités. La base locale en est une copie : elle ne doit pas être exposée publiquement. La documentation décrit la structure, pas le contenu.
 
-## Publier une démo
+## Déploiement
 
-Sur votre fork public, le propriétaire active **Actions**, puis choisit **GitHub Actions** dans **Settings → Pages → Build and deployment → Source**. Dans **Actions → Déployer sur GitHub Pages**, lancez **Run workflow** sur `main`.
+Le seul déploiement est **Déployer sur macroadvisor.centrale.andrieu.pro** ([deploy-server.yml](.github/workflows/deploy-server.yml)). Il n'y a pas de déploiement sur GitHub Pages. Le workflow se lance à chaque push sur `main` ou à la main (**Actions → Run workflow**).
 
-Le job publie le dossier `dist/`, seulement si le job `tests` a réussi. Son résultat contient le lien public. Les merges suivants dans `main` redéploient le front. GitHub Pages sert des fichiers statiques. Pendant le build, le backend génère `dist/api/workshop.json` avec la même structure que l’API locale. Le front lit ce fichier dans la démo publiée. Pour la soutenance, faites tourner en local les appels qui demandent une clé. Si vous publiez un scénario préenregistré, indiquez-le dans votre interface.
+1. Le job `tests` ([tests.yml](.github/workflows/tests.yml)) doit réussir : application, base de données, documentation.
+2. Le job `deploy` construit alors `dist/`. Pendant le build, le backend génère `dist/api/workshop.json` avec la même structure que l'API locale, et le front lit ce fichier sur le site publié.
+3. Il envoie `dist/` par rsync dans `/var/www/macroadvisor/releases/`, puis fait pointer le lien `current` sur la nouvelle version. Le serveur garde les cinq dernières versions.
+4. Il vérifie que le site répond.
 
-## Déploiement sur notre serveur
-
-Chaque push sur `main` lance aussi **Déployer sur commercial.nuptialogos.fr** ([deploy-server.yml](.github/workflows/deploy-server.yml)). Le job `tests` (application, base de données, documentation) doit réussir. Le job `deploy` construit alors `dist/`, l’envoie par rsync dans `/var/www/macroadvisor/releases/` puis fait pointer le lien `current` sur la nouvelle version. Le serveur garde les cinq dernières versions. Le site est servi sur <https://macroadvisor.centrale.andrieu.pro>.
+Le site est servi sur <https://macroadvisor.centrale.andrieu.pro>. Seul le front statique est publié : la base PostgreSQL et le serveur MCP tournent en local. Pour la soutenance, faites tourner en local les appels qui demandent une clé. Si vous publiez un scénario préenregistré, indiquez-le dans votre interface.
 
 Le serveur ne contient que des fichiers statiques. Caddy les sert et gère seul les certificats HTTPS. Sa configuration de référence est dans [deploy/Caddyfile](deploy/Caddyfile). Le job se connecte avec l’utilisateur `deploy`, qui n’accepte que sa clé SSH dédiée. Cette clé et l’empreinte du serveur sont stockées dans les secrets du dépôt, `DEPLOY_SSH_KEY` et `DEPLOY_KNOWN_HOSTS`, et ne sont jamais versionnées. Le DNS de `macroadvisor.centrale.andrieu.pro` doit rester en « DNS only » chez Cloudflare.
 

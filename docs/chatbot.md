@@ -1,12 +1,12 @@
 # Assistant : chat Claude sur la base
 
-L'onglet **Assistant** du site permet de poser une question en langage courant sur les séries stockées en base. Claude Opus 5.5 appelle les mêmes outils en lecture seule que le serveur MCP (voir [agents.md](agents.md)). Il répond en **OpenUI Lang**, que le front affiche sous forme de cartes, tableaux et graphiques. Les widgets agent du Desk utilisent la même API (voir [dashboard.md](dashboard.md)).
+La vue **Assistant** du site (`#assistant`, deuxième icône du rail) permet de poser une question en langage courant sur les séries stockées en base. Claude Opus 5.5 appelle les mêmes outils en lecture seule que le serveur MCP (voir [agents.md](agents.md)). Il répond en **OpenUI Lang**, que le front affiche sous forme de cartes, tableaux et graphiques. Les widgets agent du Desk utilisent la même API (voir [dashboard.md](dashboard.md)).
 
 Le même serveur Node sert aussi les comptes ([auth.md](auth.md)) et l'API du Desk ([dashboard.md](dashboard.md)).
 
 ```mermaid
 flowchart LR
-  UI["Front (onglet Assistant)<br/>React + @openuidev/react-ui"] -- "POST /api/chat<br/>cookie de session" --> S["server/chat.ts<br/>(Node)"]
+  UI["Front (vue Assistant)<br/>React + @openuidev/react-ui"] -- "POST /api/chat<br/>cookie de session" --> S["server/chat.ts<br/>(Node)"]
   S -- "flux SSE AG-UI" --> UI
   S -- "Messages API, streaming" --> C["Claude Opus 5.5"]
   S -- "outils de mcp/tools.ts<br/>READ ONLY, rôle macro_agent_ro" --> DB[("PostgreSQL")]
@@ -31,7 +31,7 @@ npm run dev      # front ; Vite transmet /api/chat au port 4179
 
 Le proxy de Vite garde l'en-tête `Host` du navigateur (`changeOrigin: false` dans `frontend/vite.config.ts`). Sinon, le contrôle d'origine des `POST` refuserait la connexion.
 
-Créez un compte avec `npm run auth -- invite` si ce n'est pas fait, ouvrez le lien, puis l'onglet **Assistant**, et posez une question. Le serveur de chat ne sert que l'API : le front reste servi par Vite en local et par Caddy en production.
+Créez un compte avec `npm run auth -- invite` si ce n'est pas fait, ouvrez le lien, puis la vue **Assistant**, et posez une question. Le serveur de chat ne sert que l'API : le front reste servi par Vite en local et par Caddy en production.
 
 ## Points d'entrée
 
@@ -68,10 +68,10 @@ Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, com
 
 ## Front
 
-- `frontend/assistant/Assistant.tsx` : `<AgentInterface>` d'OpenUI, avec `fetchLLM`, `agUIAdapter` et `openAIMessageFormat`, et la bibliothèque de composants `openuiChatLibrary`, derrière `AuthGate`, la même connexion que le Desk. Le cookie part tout seul avec chaque requête. Si un appel renvoie 401, la session est considérée comme expirée et la page de connexion revient.
-- `frontend/assistant/mount.tsx` : monte et démonte React dans `#content`, avec les styles du Desk (connexion, thème sombre).
-- `frontend/dashboard/AgentWidget.tsx` : le widget agent du Desk. Il lit le même flux AG-UI avec `readSse` et rend la réponse avec le `Renderer` d'OpenUI et un thème aux couleurs du site.
-- `frontend/main.ts` charge ce module par `import()` à l'ouverture de `#assistant`. React et OpenUI ne pèsent donc pas sur les onglets Investment et Research. Sur le Desk, le widget agent est lui aussi chargé à la demande.
+- `frontend/assistant/Assistant.tsx` : `<AgentInterface>` d'OpenUI, avec `fetchLLM`, `agUIAdapter` et `openAIMessageFormat`, et la bibliothèque de composants `openuiChatLibrary`. Il s'affiche dans la coque de l'application (`frontend/app/App.tsx`), sous le bandeau live et à droite du rail, derrière la même connexion que le Desk. Le cookie part tout seul avec chaque requête. Si un appel renvoie 401, la session est considérée comme expirée et la page de connexion revient.
+- `frontend/dashboard/openuiTheme.ts` : le thème OpenUI aux couleurs du site, partagé par l'Assistant et le widget agent. Dans le vocabulaire d'OpenUI, `foreground` est la surface des cartes, pas la couleur du texte.
+- `frontend/dashboard/AgentWidget.tsx` : le widget agent du Desk. Il lit le même flux AG-UI avec `readSse` et rend la réponse avec le `Renderer` d'OpenUI. Un widget créé depuis la palette ⌘K (« Ask the desk ») pose sa question dès qu'il apparaît.
+- `frontend/app/App.tsx` charge l'Assistant par `import()` à sa première ouverture : OpenUI ne pèse pas sur le Desk tant qu'il n'y a pas de widget agent, lui aussi chargé à la demande.
 
 OpenUI (`@openuidev/*`, licence MIT) fonctionne ici sans le service Thesys : aucune donnée ne part vers Thesys. Le script `postinstall` de `@openuidev/lang-core` envoie de la télémétrie. Il n'est pas autorisé dans `allowScripts`, donc npm ne le lance pas. Pour une installation sans ce garde-fou, exportez `OPENUI_TELEMETRY_DISABLED=1`.
 

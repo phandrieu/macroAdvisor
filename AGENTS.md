@@ -54,7 +54,7 @@ Un changement sans documentation n'est pas terminé. Mettez à jour les document
 | l'ingestion (`db/ingest/`), une route, une source, une clé d'API | [docs/database/ingestion.md](docs/database/ingestion.md) et `.env.example` |
 | le serveur MCP, les fonctions `agent.*`, les droits du rôle agent | [docs/agents.md](docs/agents.md) |
 | le chat (`server/chat.ts`, `frontend/assistant/`), le modèle, le prompt système | [docs/chatbot.md](docs/chatbot.md) |
-| les comptes, les invitations, la session (`server/auth.ts`, `server/auth-cli.ts`, `frontend/dashboard/Auth.tsx`) | [docs/auth.md](docs/auth.md) |
+| les comptes, les invitations, la session (`server/auth.ts`, `server/auth-cli.ts`, `frontend/app/Auth.tsx`) | [docs/auth.md](docs/auth.md) |
 | le Desk (`server/dashboard.ts`, `frontend/dashboard/`), ses widgets, le flux live | [docs/dashboard.md](docs/dashboard.md) |
 | les couleurs, polices ou composants visuels | [docs/design.md](docs/design.md) |
 | le déploiement (`deploy/`, `deploy-server.yml`), un service Docker, un secret | [docs/deployment.md](docs/deployment.md) et la section Déploiement du [README](README.md) |

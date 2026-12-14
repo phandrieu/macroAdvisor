@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   applyPositions, COOKIE_CHUNK, COOKIE_PREFIX, cookieLine, decodeLayoutCookies, DEFAULT_LAYOUT, encodeLayoutCookies, MAX_SERIES_PER_CHART,
-  newId, placeWidget, sanitizeLayout, sanitizeWidget, type Widget,
+  newId, newWidget, placeWidget, sanitizeLayout, sanitizeWidget, SIZES, type Widget,
 } from './layout.ts';
 
 const header = (cookies: Record<string, string>) => Object.entries(cookies).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('; ');
@@ -83,3 +83,16 @@ test('newId : jamais un identifiant déjà pris', () => {
   const first = newId([], () => 0.5);
   assert.notEqual(newId([first], random), first);
 });
+
+test('newWidget : réglages par défaut de chaque type, textes bornés', () => {
+  assert.deepEqual(newWidget('chart', 'a', { series: ['D-1', 'D-2', 'D-3', 'D-4', 'D-5'] }), { id: 'a', ...pick(SIZES.chart), kind: 'chart', title: '', series: ['D-1', 'D-2', 'D-3', 'D-4'], range: '1Y', delta: false });
+  assert.deepEqual(newWidget('stat', 'b', { series: ['D-9'] }), { id: 'b', ...pick(SIZES.stat), kind: 'stat', series: 'D-9', range: '1M' });
+  const agent = newWidget('agent', 'c', { title: 'x'.repeat(200), prompt: 'y'.repeat(900) });
+  assert.equal(agent.kind === 'agent' && agent.title.length, 80);
+  assert.equal(agent.kind === 'agent' && agent.prompt.length, 400);
+  assert.equal(newWidget('agent', 'd').kind === 'agent' && (newWidget('agent', 'd') as { title: string }).title, 'Agent');
+});
+
+function pick(size: { w: number; h: number }) {
+  return { w: size.w, h: size.h };
+}

@@ -1,9 +1,10 @@
 // Courbes en SVG : un panneau par unité (jamais deux échelles sur un même axe), axe des dates partagé,
 // réticule qui se cale sur la date la plus proche, info-bulle avec toutes les séries, navigation au clavier.
+// Une série seule dans son panneau reçoit une aire en dégradé ; à plusieurs, les lignes restent nues pour rester lisibles.
 
 import { scaleLinear, scaleUtc } from 'd3-scale';
-import { curveLinear, curveStepAfter, line } from 'd3-shape';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { area, curveLinear, curveStepAfter, line } from 'd3-shape';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { formatDate, formatValue, unitSuffix } from './format.ts';
 
 export type ChartSeries = {
@@ -61,9 +62,13 @@ function tickFormat(span: number) {
   return (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
+/** Identifiant utilisable dans url(#…) : celui de React contient des caractères refusés par certains navigateurs. */
+const useSvgId = () => `g${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
 export function LineChart({ series, fresh, delta, ariaLabel }: Props) {
   const [ref, { width, height }] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
+  const gradient = useSvgId();
 
   const prepared = useMemo(
     () => series.map((s) => ({ ...s, pts: s.points.map(([d, v]) => ({ t: toTime(d), v })).filter((p) => Number.isFinite(p.t)) })),
@@ -157,20 +162,41 @@ export function LineChart({ series, fresh, delta, ariaLabel }: Props) {
                 </g>
               ))}
               {layout.length > 1 && <text className="panel-unit" x={plotW + 8} y={panel.top - 1}>{unitSuffix(panel.unit) || 'level'}</text>}
-              {panel.members.map((s) => {
+              {panel.members.map((s, index) => {
+                const curve = s.step ? curveStepAfter : curveLinear;
                 const path = line<{ t: number; v: number | null }>()
                   .defined((p) => p.v !== null)
                   .x((p) => x(new Date(p.t)))
                   .y((p) => panel.y(p.v ?? 0))
-                  .curve(s.step ? curveStepAfter : curveLinear)(s.pts);
+                  .curve(curve)(s.pts);
+                const fill = panel.members.length === 1 && !delta
+                  ? area<{ t: number; v: number | null }>()
+                    .defined((p) => p.v !== null)
+                    .x((p) => x(new Date(p.t)))
+                    .y0(panel.top + panelH)
+                    .y1((p) => panel.y(p.v ?? 0))
+                    .curve(curve)(s.pts)
+                  : null;
+                const id = `${gradient}-${panel.unit.replace(/[^a-zA-Z0-9_-]/g, '')}-${index}`;
                 const last = [...s.pts].reverse().find((p) => p.v !== null);
                 return (
                   <g key={s.code}>
+                    {fill && (
+                      <>
+                        <defs>
+                          <linearGradient id={id} x1="0" x2="0" y1={panel.top} y2={panel.top + panelH} gradientUnits="userSpaceOnUse">
+                            <stop offset="0" stopColor={s.color} stopOpacity={0.2} />
+                            <stop offset="1" stopColor={s.color} stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <path d={fill} fill={`url(#${id})`} />
+                      </>
+                    )}
                     <path d={path ?? ''} fill="none" stroke={s.color} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
                     {last && (
                       <g className={fresh ? 'end fresh' : 'end'} transform={`translate(${x(new Date(last.t))},${panel.y(last.v!)})`}>
                         <circle r={fresh ? 9 : 0} className="pulse" stroke={s.color} />
-                        <circle r={4} fill={s.color} className="end-dot" />
+                        <circle r={3.5} fill={s.color} className="end-dot" />
                       </g>
                     )}
                   </g>
@@ -218,28 +244,38 @@ export function LineChart({ series, fresh, delta, ariaLabel }: Props) {
   );
 }
 
-/** Petite courbe sans axes pour les tuiles de chiffre clé. */
+/** Petite courbe sans axes pour les tuiles de chiffre clé : aire en dégradé et point sur la dernière valeur. */
 export function Sparkline({ points, color, step }: { points: [string, number | null][]; color: string; step?: boolean }) {
   const [ref, { width, height }] = useSize<HTMLDivElement>();
+  const gradient = useSvgId();
   const pts = points.filter(([, v]) => v !== null).map(([d, v]) => ({ t: toTime(d), v: v as number }));
   let path = '';
-  let area = '';
+  let fill = '';
+  let end: { x: number; y: number } | null = null;
   if (pts.length > 1 && width > 0) {
     const x = scaleUtc().domain([new Date(pts[0].t), new Date(pts.at(-1)!.t)]).range([1, width - 5]);
     const values = pts.map((p) => p.v);
     const lo = Math.min(...values);
     const hi = Math.max(...values);
-    const y = scaleLinear().domain(lo === hi ? [lo - 1, hi + 1] : [lo, hi]).range([height - 2, 4]);
-    const build = line<{ t: number; v: number }>().x((p) => x(new Date(p.t))).y((p) => y(p.v)).curve(step ? curveStepAfter : curveLinear);
-    path = build(pts) ?? '';
-    area = `${path}L${x(new Date(pts.at(-1)!.t))},${height}L${x(new Date(pts[0].t))},${height}Z`;
+    const y = scaleLinear().domain(lo === hi ? [lo - 1, hi + 1] : [lo, hi]).range([height - 2, 5]);
+    const curve = step ? curveStepAfter : curveLinear;
+    path = line<{ t: number; v: number }>().x((p) => x(new Date(p.t))).y((p) => y(p.v)).curve(curve)(pts) ?? '';
+    fill = area<{ t: number; v: number }>().x((p) => x(new Date(p.t))).y0(height).y1((p) => y(p.v)).curve(curve)(pts) ?? '';
+    end = { x: x(new Date(pts.at(-1)!.t)), y: y(pts.at(-1)!.v) };
   }
   return (
     <div className="spark" ref={ref} aria-hidden="true">
       {width > 0 && (
         <svg width={width} height={height}>
-          <path d={area} fill={color} opacity={0.08} />
+          <defs>
+            <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={color} stopOpacity={0.24} />
+              <stop offset="1" stopColor={color} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <path d={fill} fill={`url(#${gradient})`} />
           <path d={path} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+          {end && <circle cx={end.x} cy={end.y} r={2.75} fill={color} className="spark-end" />}
         </svg>
       )}
     </div>

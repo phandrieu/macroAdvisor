@@ -11,7 +11,7 @@ flowchart LR
   S <--> F[("accounts.json<br/>ACCOUNTS_FILE")]
 ```
 
-Le code est dans [server/auth.ts](../server/auth.ts) (stockage, routes) et [server/auth-cli.ts](../server/auth-cli.ts) (ligne de commande). Le front est dans [frontend/dashboard/Auth.tsx](../frontend/dashboard/Auth.tsx) et [InviteDialog.tsx](../frontend/dashboard/InviteDialog.tsx).
+Le code est dans [server/auth.ts](../server/auth.ts) (stockage, routes) et [server/auth-cli.ts](../server/auth-cli.ts) (ligne de commande). Le front est dans [frontend/app/Auth.tsx](../frontend/app/Auth.tsx) et [InviteDialog.tsx](../frontend/app/InviteDialog.tsx).
 
 ## Stockage
 
@@ -91,7 +91,7 @@ Toutes les autres routes `/api/chat*` (chat, dashboard) répondent 401 sans sess
 
 ## Front
 
-`AuthGate` ([Auth.tsx](../frontend/dashboard/Auth.tsx)) entoure le Desk et l'Assistant. Il appelle `GET /api/chat/session`. Sans session, il affiche la page de connexion. Sur `#join/<jeton>`, il affiche la page d'invitation : formulaire de création de compte, ou de nouveau mot de passe pour un lien `reset`. Après validation, l'adresse redevient `#dashboard` et le jeton disparaît de l'historique.
+`AuthGate` ([Auth.tsx](../frontend/app/Auth.tsx)) entoure toute l’application : le Desk, l’Assistant, le rail et le bandeau. Il appelle `GET /api/chat/session`. Sans session, il affiche la page de connexion. Sur `#join/<jeton>`, il affiche la page d'invitation : formulaire de création de compte, ou de nouveau mot de passe pour un lien `reset`. Après validation, l'adresse redevient `#dashboard` et le jeton disparaît de l'historique.
 
 Si le serveur ne répond pas, par exemple quand `npm run chat` n'est pas lancé en local, la page d'invitation le dit et propose de réessayer. Elle ne déclare pas le lien invalide.
 

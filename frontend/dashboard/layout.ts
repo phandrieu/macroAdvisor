@@ -172,6 +172,18 @@ export function placeWidget(widgets: Widget[], widget: UnplacedWidget): Widget[]
   return [...widgets, { ...widget, x: 0, y: bottom } as Widget];
 }
 
+/** Nouveau widget d'un type, avec ses réglages par défaut (sans position : voir placeWidget). */
+export function newWidget(kind: WidgetKind, id: string, options: { series?: string[]; title?: string; prompt?: string } = {}): UnplacedWidget {
+  const { w, h } = SIZES[kind];
+  const series = (options.series ?? []).slice(0, MAX_SERIES_PER_CHART);
+  switch (kind) {
+    case 'chart': return { id, w, h, kind, title: (options.title ?? '').slice(0, 80), series, range: '1Y', delta: false };
+    case 'stat': return { id, w, h, kind, series: series[0] ?? '', range: '1M' };
+    case 'agent': return { id, w, h, kind, title: (options.title || 'Agent').slice(0, 80), prompt: (options.prompt ?? '').slice(0, MAX_PROMPT) };
+    case 'feed': return { id, w, h, kind };
+  }
+}
+
 /** Applique les positions renvoyées par la grille (drag ou redimensionnement) sans toucher aux réglages. */
 export function applyPositions(widgets: Widget[], positions: readonly { i: string; x: number; y: number; w: number; h: number }[]): Widget[] {
   const byId = new Map(positions.map((p) => [p.i, p]));

@@ -1,29 +1,29 @@
 # Design : identité visuelle du site
 
-Référence pour toute nouvelle vue ou tout nouveau widget. Les jetons sont dans [frontend/style.css](../frontend/style.css) (`:root`) et les composants du Desk dans [frontend/dashboard/dashboard.css](../frontend/dashboard/dashboard.css).
+Référence pour toute nouvelle vue ou tout nouveau widget. Les jetons et les commandes partagées sont dans [frontend/style.css](../frontend/style.css) (`:root`), la coque (rail, bandeau, palette, connexion) dans [frontend/app/app.css](../frontend/app/app.css), le Desk et ses widgets dans [frontend/dashboard/dashboard.css](../frontend/dashboard/dashboard.css). Le contexte de design lu par 21st est dans [.21st/design.json](../.21st/design.json).
 
 ## 0. Réglages
 
-VARIANCE 4 · MOTION 4 · DENSITY 7
+VARIANCE 3 · MOTION 4 · DENSITY 8
 
-C'est un poste de travail de stratégiste taux. On veut lire vite, beaucoup de chiffres, sans effet. Une mise en page régulière laisse la place aux données.
+Direction « Cockpit » : un poste de travail de stratégiste taux, dans l'esprit d'un terminal de marché. On veut lire vite, beaucoup de chiffres, sans effet. Une mise en page régulière, dense, laisse la place aux données.
 
 ## 1. Atmosphère
 
-Fond graphite, presque noir, filets fins, aucune ombre portée décorative. Une seule couleur d'accent, un turquoise grisé, réservée à ce qui est vivant ou actif : la valeur qui vient d'arriver, l'élément sélectionné, le focus. Tous les chiffres sont en chasse fixe et alignés. Le texte reste en anglais dans l'interface, la documentation en français.
+Fond graphite, presque noir. Les panneaux se touchent, séparés par un filet d'un pixel : pas de cartes arrondies, pas d'espace perdu entre elles, aucune ombre au repos. Les barres de titre sont en capitales, en chasse fixe, petites. Une seule couleur d'accent, un turquoise grisé, réservée à ce qui est vivant ou actif : la valeur qui vient d'arriver, l'élément sélectionné, le focus. Tous les chiffres sont en chasse fixe et alignés. Le texte reste en anglais dans l'interface, la documentation en français.
 
 ## 1b. Élément signature
 
 **Le tampon de vintage** : chaque valeur affichée porte sa date de publication, au format `14 Dec 11:15 UTC`, précédée d'un point. Quand une nouvelle valeur arrive par le flux live, le tampon s'allume en turquoise, puis s'éteint en quelques secondes.
 
-Il vient du métier : la base est point-in-time, et le stratégiste a besoin de savoir *quand* une information est devenue connue. Aucun tableau de bord générique ne montre cela. On le retrouve sur les tuiles de valeur, dans l'en-tête des courbes, dans le fil des publications et dans l'en-tête du Desk.
+Il vient du métier : la base est point-in-time, et le stratégiste a besoin de savoir *quand* une information est devenue connue. Aucun tableau de bord générique ne montre cela. On le retrouve sur les tuiles de valeur, dans la légende des courbes, dans le fil des publications et dans l'en-tête du Desk. Le bandeau live applique la même règle : une valeur qui arrive s'allume, puis s'éteint.
 
 ## 2. Palette
 
 | Nom | Hex | Rôle |
 |---|---|---|
 | Canvas | `#0c0f11` | Fond de page. Jamais `#000`. |
-| Chrome | `#0f1315` | Bandeau, barres fixes. |
+| Chrome | `#0f1315` | Rail, bandeau live, barres fixes. |
 | Panel | `#13171a` | Fond des widgets. Surface de référence des graphiques. |
 | Panel 2 | `#171c1f` | Champs, menus, survol léger. |
 | Rule / Rule strong | `#232a2e` / `#2f373c` | Filets, bordures. |
@@ -43,8 +43,12 @@ Il vient du métier : la base est point-in-time, et le stratégiste a besoin de 
 
 ## 4. Composants
 
-- **Widget** : panneau à filet de 1 px, rayon 12 px, sans ombre au repos ; une ombre seulement pendant le glisser-déposer. Son en-tête sert de poignée de glisser-déposer. Les actions (période, édition, suppression) sont des boutons-icônes à droite ; sur les tuiles de valeur, elles n'apparaissent qu'au survol ou au focus.
-- **Boutons** : retour tactile en `:active` (léger enfoncement), focus visible à l'accent. Pas de halo.
+- **Widget** : panneau sans rayon, tracé d'un filet de 1 px tout autour ; deux voisins ne montrent qu'une ligne. Barre de titre de 32 px : icône du type (remplacée par une poignée au survol), titre en capitales Geist Mono 11 px, réglages toujours visibles (période d'une courbe), puis actions qui n'apparaissent qu'au survol ou au focus (variation, tableau, séries, retrait). Toujours visibles sur écran tactile. Une ombre et un filet d'accent seulement pendant le glisser-déposer ; un filet d'accent bref à l'arrivée d'un nouveau widget.
+- **Valeur clé** : le nombre en grand, l'unité en plus petit à côté ; la variation dans une pastille teintée avec une flèche ; une mini-courbe en dégradé avec un point sur la dernière valeur.
+- **Rail** : icônes de 36 px, vue active marquée d'une barre d'accent ; une info-bulle nomme chaque icône. Recherche, invitation et compte en bas.
+- **Bandeau live** : 34 px, chasse fixe. Zone, libellé, valeur, variation avec ▲ ou ▼. Bouton pause.
+- **Palette ⌘K** : champ en haut avec `esc`, groupes en capitales, lignes avec une pastille (icône ou zone), un titre, une ligne de détail et le raccourci à droite ; ligne active marquée d'un filet d'accent à gauche ; pied avec les touches.
+- **Boutons** : rayon 3 px, retour tactile en `:active` (léger enfoncement), focus visible à l'accent. Pas de halo. Le bouton d'envoi de l'agent est rond.
 - **Champs** : libellé au-dessus, aide en dessous, erreur sous le champ. Pas de libellé flottant.
 - **Chargement** : squelettes aux dimensions du contenu. Jamais de spinner circulaire.
 - **Vide** : dire quoi faire (« Plot one to four series from the database… »), avec le bouton qui le fait (« Choose series »).
@@ -54,14 +58,15 @@ Il vient du métier : la base est point-in-time, et le stratégiste a besoin de 
 
 ## 5. Mise en page
 
-- Grille de 12 colonnes, cases de 30 px, gouttières de 14 px. Le Desk par défaut met une rangée de valeurs clés en haut, puis une grande courbe à côté du fil, puis une courbe et un agent côte à côte.
+- Coque : rail de 56 px à gauche, bandeau live de 34 px en haut, la vue dessous. Le Desk occupe toute la largeur restante, sans marge.
+- Grille de 12 colonnes, rangées de 36 px, un pixel entre les panneaux. Le Desk par défaut met une rangée de valeurs clés en haut, puis une grande courbe à côté du fil, puis une courbe et un agent côte à côte.
 - Graphiques : **jamais deux axes verticaux**. Deux unités, deux panneaux. Grille et axes discrets, légende au-dessus de la courbe (pastille de couleur et nom), point sur la dernière valeur. Réticule et infobulle au survol, navigation au clavier, vue tableau.
-- Sous 760 px : les widgets s'empilent sur une colonne, sans glisser-déposer, et les sélecteurs de période se replient. Aucune barre de défilement horizontale.
+- Sous 760 px : le rail devient une barre de 48 px en haut, les widgets s'empilent sur une colonne, sans glisser-déposer, les sélecteurs de période se replient et la palette cache les raccourcis clavier. Aucune barre de défilement horizontale.
 - Hauteurs relatives à l'écran en `dvh`, jamais en `vh`.
 
 ## 6. Mouvement
 
-CSS seulement, aucune bibliothèque d'animation. On n'anime que `transform` et `opacity`, plus la lueur du tampon. Les animations sont toutes sous `@media (prefers-reduced-motion: no-preference)`, et le contenu est visible sans elles. Les seules animations sont l'arrivée d'une valeur (tampon, point de fin de courbe), le point « live » de l'en-tête et le scintillement des squelettes.
+CSS seulement, aucune bibliothèque d'animation. On n'anime que `transform` et `opacity`, plus la lueur du tampon. Les animations sont toutes sous `@media (prefers-reduced-motion: no-preference)`, et le contenu est visible sans elles. Les seules animations sont l'arrivée d'une valeur (tampon, point de fin de courbe, élément du bandeau), le point « live », le défilement du bandeau (`transform`, arrêté au survol, au focus ou par le bouton pause, remplacé par une bande immobile sans animation), le filet d'accent d'un nouveau widget et le scintillement des squelettes.
 
 ## 7. Interdits
 

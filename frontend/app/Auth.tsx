@@ -1,11 +1,12 @@
-// Connexion et création de compte. Le formulaire de connexion protège le dashboard et l'assistant ;
+// Connexion et création de compte. Le formulaire de connexion protège toute l'application (Desk et Assistant) ;
 // la page #join/<jeton> crée un compte (ou change un mot de passe) à partir d'un lien d'invitation.
 
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { postAuth, useAuth, type User } from './api.ts';
-import { formatDate } from './format.ts';
-import { ICON } from './ui.tsx';
+import { postAuth, useAuth, type User } from '../dashboard/api.ts';
+import { formatDate } from '../dashboard/format.ts';
+import { ICON } from '../dashboard/ui.tsx';
+import { BrandMark } from './Rail.tsx';
 
 const MIN_PASSWORD = 12;
 
@@ -31,11 +32,14 @@ function Shell({ children, aside }: { children: ReactNode; aside: ReactNode }) {
   return (
     <div className="auth-shell">
       <section className="auth-aside">
-        <p className="brand">macroAdvisor</p>
+        <p className="brand"><BrandMark /> macroAdvisor</p>
         {aside}
-        <CurveMark />
+        <div className="auth-foot">
+          <CurveMark />
+          <p>Point-in-time rates and macro series · read-only agent · accounts by invitation</p>
+        </div>
       </section>
-      <section className="auth-panel">{children}</section>
+      <main className="auth-panel">{children}</main>
     </div>
   );
 }

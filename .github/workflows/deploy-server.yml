@@ -15,7 +15,7 @@ jobs:
       name: production
       url: https://macroadvisor.centrale.andrieu.pro
     env:
-      DEPLOY_HOST: macroadvisor.centrale.andrieu.pro
+      DEPLOY_HOST: commercial.nuptialogos.fr
       DEPLOY_USER: deploy
       DEPLOY_ROOT: /var/www/macroadvisor
     steps:

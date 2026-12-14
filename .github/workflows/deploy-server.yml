@@ -1,4 +1,4 @@
-name: Déployer sur commercial.nuptialogos.fr
+name: Déployer sur macroadvisor.centrale.andrieu.pro
 on:
   push:
     branches: [main]

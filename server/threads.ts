@@ -21,7 +21,7 @@ export const MAX_ANSWER_CHARS = 120_000;
 export const MAX_PROMPT_CHARS = 8_000;
 export const MAX_TITLE = 120;
 export const THREAD_ID = /^[A-Za-z0-9_-]{6,64}$/;
-export const ORIGINS = ['panel', 'assistant', 'desk', 'regime', 'backtest'] as const;
+export const ORIGINS = ['panel', 'assistant', 'desk', 'regime', 'backtest', 'portfolio'] as const;
 export type Origin = (typeof ORIGINS)[number];
 
 export type StoredTurn = { prompt: string; answer: string; tools: string[]; error: string | null; at: string; context?: string };

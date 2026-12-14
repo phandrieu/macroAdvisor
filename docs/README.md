@@ -13,6 +13,7 @@
 | [engine.md](engine.md) | analystes, développeurs | Moteur de régime macro : règles, seuils, abstention, vues par segment, commandes |
 | [agents.md](agents.md) | utilisateurs d'agents | Serveur MCP, outils, interface SQL, sécurité |
 | [deployment.md](deployment.md) | mainteneurs | Production : workflow, Docker, Caddy, secrets, préparation du serveur |
+| [portfolio.md](portfolio.md) | développeurs, utilisateurs | Vue Portfolio : saisie d'ISIN, aperçu face au régime, avis de l'agent, portefeuilles enregistrés par compte |
 | [chatbot.md](chatbot.md) | développeurs, utilisateurs | Onglet Assistant : chat Claude + OpenUI, réglages, sécurité |
 | [dashboard.md](dashboard.md) | développeurs, utilisateurs | Desk : widgets, glisser-déposer, cookies de session, flux live, API |
 | [auth.md](auth.md) | mainteneurs, développeurs | Comptes, invitations, CLI `npm run auth`, session, premier compte en production |

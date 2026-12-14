@@ -1,11 +1,11 @@
 // Palette ⌘K (Ctrl+K hors Mac) : chercher une série et l'ajouter au Desk (Entrée : courbe, Maj+Entrée : chiffre clé),
-// lancer une commande (vues, widgets, volet agent, régime ou back-test expliqués par l'agent), ou poser une question
+// lancer une commande (vues, dont le portefeuille, widgets, volet agent, régime ou back-test expliqués par l'agent), ou poser une question
 // libre à l'agent (« Ask the agent », dans le volet de droite), depuis n'importe quelle vue. Sur la vue Assistant,
 // qui a sa propre saisie, les commandes du volet agent et la question libre sont masquées.
 // Liste au format combobox + listbox : les flèches déplacent la sélection, le focus reste dans le champ.
 // La recherche elle-même est dans palette.ts (module pur, testé).
 
-import { ArrowRight, ChartSpline, Compass, CornerDownLeft, Gauge, History, LayoutGrid, LogOut, PanelRight, RotateCcw, Rss, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, ChartSpline, Compass, CornerDownLeft, Gauge, History, LayoutGrid, LogOut, PanelRight, RotateCcw, Rss, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useAuth, useCatalog } from '../dashboard/api.ts';
 import { frequencyName, zoneCode } from '../dashboard/format.ts';
@@ -18,13 +18,14 @@ import { buildPalette, flatten, step, type Command, type PaletteItem } from './p
 import { explainPrompt } from '../regime/model.ts';
 
 type CommandId =
-  | 'go-desk' | 'go-regime' | 'go-backtest' | 'go-assistant' | 'toggle-agent' | 'ask-regime' | 'ask-backtest'
+  | 'go-desk' | 'go-regime' | 'go-backtest' | 'go-portfolio' | 'go-assistant' | 'toggle-agent' | 'ask-regime' | 'ask-backtest'
   | 'add-chart' | 'add-stat' | 'add-feed' | 'add-regime' | 'add-agent' | 'invite' | 'reset' | 'sign-out';
 
 const COMMANDS: (Command & { id: CommandId; icon: LucideIcon })[] = [
   { id: 'go-desk', title: 'Go to the Desk', hint: 'View', keywords: 'dashboard home grid widgets', icon: LayoutGrid },
   { id: 'go-regime', title: 'Open the macro regime', hint: 'View', keywords: 'engine quadrant regime fixed income views segments rules signals', icon: Compass },
   { id: 'go-backtest', title: 'Open the back-test', hint: 'View', keywords: 'engine strategy history performance basis points captured hit rate replay', icon: History },
+  { id: 'go-portfolio', title: 'Open the portfolio', hint: 'View', keywords: 'isin positions exposure holdings securities favourites saved advice', icon: BriefcaseBusiness },
   { id: 'go-assistant', title: 'Open the Assistant', hint: 'View', keywords: 'chat claude conversation', icon: Sparkles },
   { id: 'toggle-agent', title: 'Show or hide the agent panel', hint: `${MOD_KEY}J`, keywords: 'claude chat side panel conversations threads history', icon: PanelRight },
   { id: 'ask-regime', title: 'Ask Claude to explain the regime', hint: 'Agent', keywords: 'engine macro regime why explain quadrant views get_regime', icon: Sparkles },
@@ -90,6 +91,7 @@ export function CommandPalette({ route }: { route: Route }) {
       case 'go-desk': close(); location.hash = hashOf('desk'); return;
       case 'go-regime': close(); location.hash = hashOf('regime'); return;
       case 'go-backtest': close(); location.hash = hashOf('backtest'); return;
+      case 'go-portfolio': close(); location.hash = hashOf('portfolio'); return;
       case 'go-assistant': close(); location.hash = hashOf('assistant'); return;
       case 'toggle-agent': close(); useAgent.getState().toggle(); return;
       case 'add-chart': openUi({ palette: false, picker: 'chart' }); return;

@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": [".", "../mcp/tools.ts", "../mcp/sql-guard.ts"]
+  "include": [".", "../mcp/tools.ts", "../mcp/sql-guard.ts", "../frontend/portfolio/isin.ts"]
 }

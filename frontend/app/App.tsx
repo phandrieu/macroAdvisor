@@ -1,5 +1,5 @@
 // Application : connexion (AuthGate), puis la coque commune aux vues : rail à gauche, bandeau live en haut,
-// Desk, régime macro, back-test ou Assistant selon l'adresse (#dashboard, #regime, #backtest, #assistant), volet agent
+// Desk, régime macro, back-test, portefeuille ou Assistant selon l'adresse (#dashboard, #regime, #backtest, #portfolio, #assistant), volet agent
 // à droite (⌘J, sauf sur l'Assistant), palette ⌘K, choix des séries et invitations. Le catalogue et le flux live sont
 // ouverts ici, une fois, pour toutes les vues.
 
@@ -8,6 +8,7 @@ import { useAgent } from '../agent/store.ts';
 import { BacktestView } from '../backtest/BacktestView.tsx';
 import { connectLive, useCatalog } from '../dashboard/api.ts';
 import { Desk } from '../dashboard/Desk.tsx';
+import { PortfolioView } from '../portfolio/PortfolioView.tsx';
 import { RegimeView } from '../regime/RegimeView.tsx';
 import { SeriesPicker } from '../dashboard/SeriesPicker.tsx';
 import { showNewWidget, useUi } from '../dashboard/store.ts';
@@ -20,7 +21,7 @@ import { routeOf, type Route } from './route.ts';
 import { Ticker } from './Ticker.tsx';
 import './app.css';
 
-const TITLES: Record<Route, string> = { desk: 'Rates desk', regime: 'Macro regime', backtest: 'Back-test', assistant: 'Assistant' };
+const TITLES: Record<Route, string> = { desk: 'Rates desk', regime: 'Macro regime', backtest: 'Back-test', portfolio: 'Portfolio', assistant: 'Assistant' };
 
 // OpenUI pèse lourd : l'Assistant n'est chargé qu'à sa première ouverture.
 const Assistant = lazy(() => import('../assistant/Assistant.tsx').then((m) => ({ default: m.Assistant })));
@@ -102,6 +103,8 @@ function Shell() {
             <RegimeView />
           ) : route === 'backtest' ? (
             <BacktestView />
+          ) : route === 'portfolio' ? (
+            <PortfolioView />
           ) : (
             <Desk />
           )}

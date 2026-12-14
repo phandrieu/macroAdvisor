@@ -230,3 +230,18 @@ test('contexte d’écran : liste AG-UI de { description, value }, tronquée ; t
   assert.equal(screenContext([{ description: 'Vue', value: 'Macro  regime\n2026-06-17' }]), '- Vue : Macro regime 2026-06-17');
   assert.ok((screenContext(Array.from({ length: 9 }, () => ({ description: 'd', value: 'v'.repeat(900) }))) ?? '').length <= 1_000);
 });
+
+test('avis sur un portefeuille : fil d’origine « portfolio », consigne de ne rien inventer sur les titres', async () => {
+  await (await fetch(`${base}/api/chat`, {
+    method: 'POST',
+    headers: { cookie: auth, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      threadId: 'portfolio-advice-1', origin: 'portfolio',
+      messages: [{ role: 'user', content: 'Review my portfolio "Core" (1 positions).\n| US0378331005 | US | 100.0% | — |' }],
+    }),
+  })).text();
+  const system = calls.at(-1)!.system as Anthropic.Beta.BetaTextBlockParam[];
+  assert.match(system[0].text, /portefeuille d'ISIN.*N'invente ni émetteur/s);
+  const list = await (await fetch(`${base}/api/chat/threads`, { headers: { cookie: auth } })).json() as { threads: { id: string; origin: string }[] };
+  assert.equal(list.threads.find((t) => t.id === 'portfolio-advice-1')?.origin, 'portfolio');
+});

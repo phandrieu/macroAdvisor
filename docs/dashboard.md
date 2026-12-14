@@ -1,10 +1,10 @@
 # Desk : dashboard personnalisable et live
 
-Le **Desk** (`#dashboard`, page d'accueil du site) est un dashboard en grille. Chaque personne y place des courbes tirées de la base, des valeurs clés, un fil des publications et des widgets agent, où Claude répond en OpenUI. Les widgets se déplacent et se redimensionnent à la souris. La disposition est gardée dans des **cookies de session**. Les nouvelles valeurs arrivent en **live** : le serveur relève la base toutes les 1,5 s.
+Le **Desk** (`#dashboard`, page d'accueil du site) est un dashboard en grille. Chaque personne y place des courbes tirées de la base, des valeurs clés, un fil des publications, le régime macro du moteur et des widgets agent, où Claude répond en OpenUI. Les widgets se déplacent et se redimensionnent à la souris. La disposition est gardée dans des **cookies de session**. Les nouvelles valeurs arrivent en **live** : le serveur relève la base toutes les 1,5 s.
 
-Le site n'a plus que deux vues, le Desk et l'[Assistant](chatbot.md). Elles partagent une coque ([frontend/app/](../frontend/app/)) :
+Le site a trois vues : le Desk, le **régime macro** (`#regime`, voir [engine.md](engine.md#dans-le-site)) et l'[Assistant](chatbot.md). Elles partagent une coque ([frontend/app/](../frontend/app/)) :
 
-- un **rail d'icônes** à gauche : Desk, Assistant, recherche ⌘K, invitations, compte (réinitialiser la disposition, se déconnecter). Sous 760 px, le rail devient une barre en haut ;
+- un **rail d'icônes** à gauche : Desk, Regime, Assistant, recherche ⌘K, invitations, compte (réinitialiser la disposition, se déconnecter). Sous 760 px, le rail devient une barre en haut ;
 - un **bandeau live** en haut : état du flux, heure UTC, puis toutes les séries de la base qui défilent avec leur dernière valeur et la variation depuis la valeur précédente ;
 - la **palette ⌘K** (Ctrl+K hors Mac), décrite plus bas.
 
@@ -12,10 +12,11 @@ Le site n'a plus que deux vues, le Desk et l'[Assistant](chatbot.md). Elles part
 flowchart LR
   subgraph Front["Front : frontend/app/ + frontend/dashboard/"]
     P["Palette ⌘K, rail,<br/>bandeau live"] -- "ajoute" --> G
-    G["Grille<br/>react-grid-layout"] --> W["Widgets<br/>courbe, valeur, fil, agent"]
+    G["Grille<br/>react-grid-layout"] --> W["Widgets<br/>courbe, valeur, fil, régime, agent"]
     G -- "layout" --> K[("Cookies de session<br/>madash.v1.*")]
   end
   W -- "GET series, observations" --> S["server/dashboard.ts"]
+  W -- "GET /api/chat/regime" --> C
   W -- "POST /api/chat (AG-UI)" --> C["server/chat.ts"]
   S -- "SSE live : versions, tick" --> W
   S -- "lecture seule<br/>macro_agent_ro" --> DB[("PostgreSQL")]
@@ -42,11 +43,12 @@ Sans `npm run chat`, la page de connexion indique que le serveur ne répond pas.
 | Courbe | 6 × 9 | Jusqu'à 4 séries, période de 1 mois à tout l'historique, valeurs ou variation depuis le début de la période, vue tableau. |
 | Valeur | 3 × 5 | Dernière valeur d'une série, variation sur 1, 3 ou 12 mois, mini-courbe, date de publication et période de la valeur. |
 | Fil | 4 × 9 | Dernières publications en base, par date de disponibilité. Se met à jour à chaque nouvelle valeur. |
+| Régime macro | 4 × 11 | Quadrant de chaque zone (croissance et inflation, avec leur momentum) et vue de −4 à +4 par segment obligataire, du dernier calcul du moteur. Lien vers la vue Regime, bouton « Ask Claude ». |
 | Agent | 6 × 11 | Une question à Claude, réponse rendue par OpenUI (cartes, tableaux, graphiques). |
 
 La grille a 12 colonnes et des rangées de 36 px. Les widgets se touchent : un filet d'un pixel les sépare. La barre de titre de chaque widget sert de poignée ; ses actions apparaissent au survol ou au focus. Sous 760 px de large, les widgets s'empilent sur une colonne et ne se déplacent plus.
 
-**Ajouter.** Le bouton **Add** de l'en-tête propose les quatre types. Une courbe ou une valeur passe d'abord par le sélecteur de séries. Le nouveau widget se place dans la première place libre, puis la page défile jusqu'à lui et lui donne le focus.
+**Ajouter.** Le bouton **Add** de l'en-tête propose les cinq types. Une courbe ou une valeur passe d'abord par le sélecteur de séries. Le nouveau widget se place dans la première place libre, puis la page défile jusqu'à lui et lui donne le focus.
 
 **Choisir une courbe.** Le sélecteur liste les séries du catalogue (`agent.series`). On cherche par code, identifiant, nom, unité ou zone (sans tenir compte des accents), et on filtre par zone et par régime. Chaque ligne montre l'unité, la fréquence, l'âge de la dernière valeur et une étiquette `proxy` quand la série est alimentée par un substitut. Une courbe accepte jusqu'à 4 séries.
 
@@ -62,7 +64,7 @@ La grille a 12 colonnes et des rangées de 36 px. Les widgets se touchent : un f
 
 | Groupe | Contenu | Entrée |
 |---|---|---|
-| Commands | Aller au Desk ou à l'Assistant, ajouter une courbe, une valeur, le fil ou un agent, inviter, réinitialiser la disposition, se déconnecter. | Lance la commande. |
+| Commands | Aller au Desk, au régime ou à l'Assistant, demander à Claude d'expliquer le régime, ajouter une courbe, une valeur, le fil, le régime ou un agent, inviter, réinitialiser la disposition, se déconnecter. | Lance la commande. |
 | Series | Séries dont le code, l'identifiant, le nom, l'unité ou la zone contiennent tous les mots tapés. | `Entrée` ajoute une courbe de la série, `Maj+Entrée` une valeur clé. |
 | Ask the desk | Dès deux caractères, la saisie telle quelle. | Ajoute un widget agent titré par la question et la lui pose aussitôt. |
 
@@ -84,7 +86,7 @@ Le code est dans [frontend/dashboard/layout.ts](../frontend/dashboard/layout.ts)
 
 ## Live
 
-Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboard.ts)). Toutes les 1,5 s, il lit, pour chaque série, le nombre de vintages disponibles et le dernier `vintage_id`, par une seule requête légère sur `obs.vintage`. Il compare avec le relevé précédent et diffuse un événement à tous les dashboards ouverts :
+Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboard.ts)). Toutes les 1,5 s, il lit, pour chaque série, le nombre de vintages disponibles et le dernier `vintage_id`, par une seule requête légère sur `obs.vintage`. Il lit aussi le nombre de calculs du moteur et le dernier `run_id` d'`engine.regime_run`, sous la clé `regime` (absente si la base n'a pas le moteur ou aucun calcul). Il compare avec le relevé précédent et diffuse un événement à tous les dashboards ouverts :
 
 | Événement | Quand | Contenu |
 |---|---|---|
@@ -94,7 +96,7 @@ Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboa
 
 Le relevé ne tourne que tant qu'un dashboard au moins est ouvert, et un relevé lent ne s'empile pas sur le suivant. Le flux est limité à 50 connexions. Le front lit le flux avec `fetch`, car `EventSource` n'envoie pas d'en-têtes. Il se reconnecte seul, avec une attente qui passe de 1 à 15 s.
 
-Quand une série change, seuls les widgets qui l'affichent rechargent leurs points. La date de publication de la valeur s'allume quelques secondes : c'est le « tampon de vintage ». Le bandeau indique l'état du flux (`Live`, `Reconnecting`, `Offline`) et, au survol de l'heure, l'âge du dernier relevé. L'en-tête du Desk donne le vintage le plus récent de la base.
+Quand une série change, seuls les widgets qui l'affichent rechargent leurs points. Quand la clé `regime` change, le widget du régime et la vue Regime relisent le dernier calcul et leur tampon « Computed » s'allume. La date de publication de la valeur s'allume quelques secondes : c'est le « tampon de vintage ». Le bandeau indique l'état du flux (`Live`, `Reconnecting`, `Offline`) et, au survol de l'heure, l'âge du dernier relevé. L'en-tête du Desk donne le vintage le plus récent de la base.
 
 Les valeurs arrivent en base par l'ingestion (`npm run db:ingest`, toutes les 6 heures en production). Le live affiche une valeur **dès qu'elle est en base et disponible**, au sens point-in-time (`available_at <= now()`). Il ne rend pas les sources plus rapides.
 
@@ -115,12 +117,13 @@ Toutes les lectures passent par `db.readOnly`, sous le rôle `macro_agent_ro`. L
 | Fichier | Rôle |
 |---|---|
 | [server/dashboard.ts](../server/dashboard.ts) | Catalogue, courbes, versions, relevé partagé, routes. |
-| [frontend/app/App.tsx](../frontend/app/App.tsx) | Connexion, coque (rail, bandeau, vue), routes `#dashboard` et `#assistant`, raccourci ⌘K, catalogue et flux live ouverts une fois. |
+| [frontend/app/App.tsx](../frontend/app/App.tsx) | Connexion, coque (rail, bandeau, vue), routes `#dashboard`, `#regime` et `#assistant`, raccourci ⌘K, catalogue et flux live ouverts une fois. |
 | [frontend/app/Rail.tsx](../frontend/app/Rail.tsx), [Ticker.tsx](../frontend/app/Ticker.tsx), [CommandPalette.tsx](../frontend/app/CommandPalette.tsx) | Rail d'icônes et menu du compte ; bandeau live ; palette ⌘K. |
 | [frontend/app/Auth.tsx](../frontend/app/Auth.tsx), [InviteDialog.tsx](../frontend/app/InviteDialog.tsx) | Connexion, création de compte par lien, invitations (voir [auth.md](auth.md)). |
 | [frontend/dashboard/Desk.tsx](../frontend/dashboard/Desk.tsx) | En-tête du Desk (recherche, ajout), grille, pile mobile. |
 | [frontend/dashboard/store.ts](../frontend/dashboard/store.ts) | État du Desk (widgets, sauvegarde différée dans les cookies, question en attente pour un agent) et fenêtres ouvertes. |
 | [frontend/dashboard/widgets.tsx](../frontend/dashboard/widgets.tsx) | Widgets courbe, valeur, fil ; cadre commun, pastille de variation et tampon de vintage. |
+| [frontend/regime/RegimeCard.tsx](../frontend/regime/RegimeCard.tsx) | Widget du régime macro (voir [engine.md](engine.md#dans-le-site)). |
 | [frontend/dashboard/AgentWidget.tsx](../frontend/dashboard/AgentWidget.tsx), [openuiTheme.ts](../frontend/dashboard/openuiTheme.ts) | Widget agent (AG-UI + rendu OpenUI), chargé à la demande ; thème OpenUI partagé avec l'Assistant. |
 | [frontend/dashboard/LineChart.tsx](../frontend/dashboard/LineChart.tsx) | Graphique SVG (d3-scale, d3-shape), un panneau par unité, réticule, clavier. |
 | [frontend/dashboard/SeriesPicker.tsx](../frontend/dashboard/SeriesPicker.tsx) | Sélecteur de séries. |
@@ -131,10 +134,11 @@ Dépendances ajoutées : `react-grid-layout`, `d3-scale`, `d3-shape`, `lucide-re
 
 ## Tests
 
-- [server/dashboard.test.ts](../server/dashboard.test.ts) : plages de dates, mise en forme des observations, détection des séries changées, relevé partagé (un seul relevé, arrêt sans client, panne de base), routes protégées, flux SSE de bout en bout.
-- [frontend/dashboard/layout.test.ts](../frontend/dashboard/layout.test.ts) : validation du layout, aller-retour par cookies, découpage en morceaux, cookies abîmés, création et placement des nouveaux widgets.
+- [server/dashboard.test.ts](../server/dashboard.test.ts) : plages de dates, mise en forme des observations, détection des séries changées, relevé partagé (un seul relevé, arrêt sans client, panne de base), version du régime (avec ou sans moteur, avec ou sans calcul), routes protégées, flux SSE de bout en bout.
+- [frontend/dashboard/layout.test.ts](../frontend/dashboard/layout.test.ts) : validation du layout, aller-retour par cookies, découpage en morceaux, cookies abîmés, création et placement des nouveaux widgets, widget du régime.
 - [frontend/dashboard/format.test.ts](../frontend/dashboard/format.test.ts) : unités, décimales, variations en points de base, dates, libellés, ordre et variations du bandeau, codes de zone, et lecture d'un flux SSE coupé n'importe où.
 - [frontend/app/palette.test.ts](../frontend/app/palette.test.ts) : recherche sans accents, tous les mots requis, ordre des groupes, question libre, sélection qui boucle.
-- [frontend/app/route.test.ts](../frontend/app/route.test.ts) : seules `#assistant` et le Desk existent ; les anciennes adresses (`#investment`, `#research`) mènent au Desk.
+- [frontend/app/route.test.ts](../frontend/app/route.test.ts) : `#assistant`, `#regime` (avec ou sans date) et le Desk ; les anciennes adresses (`#investment`, `#research`) mènent au Desk.
+- [frontend/regime/model.test.ts](../frontend/regime/model.test.ts) : voir [engine.md](engine.md#tests).
 
 `npm test` lance ces fichiers. La base et Claude y sont simulés.

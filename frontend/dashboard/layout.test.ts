@@ -48,6 +48,7 @@ test('cookies absents, incomplets ou illisibles : null (retour au layout par dé
 test('sanitizeWidget : cookie modifié à la main, valeurs bornées et champs inconnus écartés', () => {
   assert.equal(sanitizeWidget({ kind: 'script', id: 'x' }), null);
   assert.equal(sanitizeWidget({ kind: 'feed', id: '<img>' }), null);
+  assert.deepEqual(sanitizeWidget({ kind: 'regime', id: 'r', x: 99, w: 1, h: 2, extra: 'ignoré' }), { kind: 'regime', id: 'r', x: 9, y: 0, w: 3, h: 8 });
   assert.equal(sanitizeWidget({ kind: 'stat', id: 's', series: 'D-0001; DROP' }), null);
   const chart = sanitizeWidget({ kind: 'chart', id: 'c', x: 50, y: -3, w: 99, h: 1, title: 'x'.repeat(200), series: ['D-1', 'D-1', 'D-2', 'D-3', 'D-4', 'D-5', 42], range: '7Y', delta: 'yes', evil: true });
   assert.ok(chart && chart.kind === 'chart');
@@ -70,7 +71,7 @@ test('sanitizeLayout : identifiants en double écartés', () => {
 
 test('placeWidget : nouveau widget sous le contenu ; applyPositions garde la référence sans changement', () => {
   const placed = placeWidget(DEFAULT_LAYOUT, { kind: 'feed', id: 'z', w: 4, h: 9 });
-  assert.deepEqual(placed.at(-1), { kind: 'feed', id: 'z', w: 4, h: 9, x: 0, y: 25 });
+  assert.deepEqual(placed.at(-1), { kind: 'feed', id: 'z', w: 4, h: 9, x: 0, y: 26 });
   const same = applyPositions(DEFAULT_LAYOUT, DEFAULT_LAYOUT.map(({ id: i, x, y, w, h }) => ({ i, x, y, w, h })));
   assert.equal(same, DEFAULT_LAYOUT);
   const moved = applyPositions(DEFAULT_LAYOUT, [{ i: 'f1', x: 0, y: 30, w: 12, h: 5 }]);

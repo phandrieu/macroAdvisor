@@ -6,6 +6,7 @@ import {
   applyPositions, cookieLine, COOKIE_PREFIX, decodeLayoutCookies, DEFAULT_LAYOUT, encodeLayoutCookies, MAX_WIDGETS, newId, newWidget, parseCookies,
   placeWidget, type Widget, type WidgetKind,
 } from './layout.ts';
+import { hashOf, routeOf } from '../app/route.ts';
 
 type Positions = Parameters<typeof applyPositions>[1];
 
@@ -93,7 +94,7 @@ export function revealWidget(id: string, tries = 60) {
 export function showNewWidget(kind: WidgetKind, options?: Parameters<DeskState['add']>[1]): string | null {
   const id = useDesk.getState().add(kind, options);
   if (id === null) return null;
-  if (location.hash.startsWith('#assistant')) location.hash = 'dashboard';
+  if (routeOf(location.hash) !== 'desk') location.hash = hashOf('desk'); // depuis l'Assistant ou la vue Regime
   revealWidget(id);
   return id;
 }

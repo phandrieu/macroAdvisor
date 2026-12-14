@@ -12,6 +12,7 @@ import { GRID_COLS, MAX_WIDGETS, SIZES, type Widget, type WidgetKind } from './l
 import { showNewWidget, useDesk, useUi } from './store.ts';
 import { ICON, Kbd, MOD_KEY, Skeleton, useDismiss } from './ui.tsx';
 import { ChartCard, FeedCard, Frame, KIND_ICON, StatCard, Stamp } from './widgets.tsx';
+import { RegimeCard } from '../regime/RegimeCard.tsx';
 import './dashboard.css';
 
 // OpenUI pèse lourd : le widget agent n'est chargé que s'il est sur le Desk.
@@ -25,6 +26,7 @@ export const KINDS: { kind: WidgetKind; title: string; text: string }[] = [
   { kind: 'chart', title: 'Chart', text: 'One to four series over a range' },
   { kind: 'stat', title: 'Key figure', text: 'Latest value, change and trend' },
   { kind: 'feed', title: 'Release feed', text: 'Newest vintages as they land' },
+  { kind: 'regime', title: 'Macro regime', text: 'Engine regime and fixed income views' },
   { kind: 'agent', title: 'Agent', text: 'Ask Claude, get tables and charts' },
 ];
 
@@ -50,6 +52,7 @@ export function Desk() {
       case 'chart': return <ChartCard widget={w} onChange={(p) => update(w.id, p)} {...props} />;
       case 'stat': return <StatCard widget={w} onChange={(p) => update(w.id, p)} {...props} />;
       case 'feed': return <FeedCard widget={w} onChange={(p) => update(w.id, p)} {...props} />;
+      case 'regime': return <RegimeCard widget={w} {...props} />;
       case 'agent':
         return (
           <Suspense fallback={<Frame widget={{ id: `${w.id}-loading`, kind: 'agent' }} title={w.title} onRemove={props.onRemove}><Skeleton lines={3} /></Frame>}>

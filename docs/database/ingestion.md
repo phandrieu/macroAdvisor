@@ -11,6 +11,8 @@ npm run db:ingest                                    # toutes les routes
 
 En production, le service Docker `ingest` lance cette boucle toutes les 6 heures : voir [deployment.md](../deployment.md).
 
+Le moteur de régime a quelques entrées publiques hors catalogue (taux neutres, projections du FOMC, population active, point mort). Elles passent par `python -m engine ingest`, qui réutilise les adaptateurs et la planification des vintages décrits ici, mais écrit dans `engine.input_observation` : voir [../engine.md](../engine.md).
+
 Les routes d'accès ont été établies et testées sur la branche `data-table-fixed-income` ([data/sources/README.md](../../data/sources/README.md) et `api_sources.json`). Le code est dans [`db/ingest/`](../../db/ingest/).
 
 | Fichier | Rôle |
@@ -25,7 +27,7 @@ Les routes d'accès ont été établies et testées sur la branche `data-table-f
 
 | Variable | Fournisseur | Utilisée pour |
 |---|---|---|
-| `FRED_API_KEY` | FRED / ALFRED (Fed de St. Louis) | CPI, NFP, Philadelphie, GDPNow (vintages), DGS10, fourchette des Fed funds, Brent |
+| `FRED_API_KEY` | FRED / ALFRED (Fed de St. Louis) | CPI, NFP, Philadelphie, GDPNow (vintages), DGS10, fourchette des Fed funds, Brent ; et les entrées publiques du moteur de régime (`python -m engine ingest` : point mort, population active, projections du FOMC) |
 | `BONDS_API_KEY` | Bonds API (bonds-api.com) | Écart BTP-Bund 10 ans quotidien (D-0234) |
 
 Eurostat, la BCE, la Bundesbank et la Fed de New York ne demandent pas de clé. Les clés vivent dans `.env` en local et dans les secrets GitHub du dépôt pour le déploiement. Elles n'apparaissent ni dans la base, ni dans les journaux : `source_url` et les messages d'erreur remplacent `api_key` par `***`, ce que vérifie un test. Une clé absente met la série en erreur avec un message explicite, et les autres séries continuent.

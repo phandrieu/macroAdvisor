@@ -5,7 +5,7 @@
 //
 // GET /api/chat/dashboard/series                       catalogue (une ligne par série)
 // GET /api/chat/dashboard/observations?series=&range=  valeurs connues aujourd'hui, en points [date, valeur]
-// GET /api/chat/dashboard/live                         flux SSE : versions des séries, toutes les 1,5 s
+// GET /api/chat/dashboard/live                         flux SSE : versions des séries et du régime macro, toutes les 1,5 s
 //
 // Toutes les lectures passent par db.readOnly (rôle macro_agent_ro). Voir docs/dashboard.md.
 
@@ -119,6 +119,9 @@ export async function getSeriesData(db: Db, query: z.infer<typeof ObservationsQu
 /** Version d'une série : nombre de vintages visibles et dernier vintage. Change dès qu'une valeur arrive. */
 export type Versions = Record<string, string>;
 
+/** Clé du régime macro dans les versions : nombre de calculs et dernier calcul stocké par le moteur (engine.regime_run). */
+export const REGIME_KEY = 'regime';
+
 export async function readVersions(db: Db): Promise<Versions> {
   return db.readOnly(async (client) => {
     const { rows } = await client.query<{ code: string; n: string; last_vintage: string; last_available_at: Date | string }>(
@@ -127,7 +130,14 @@ export async function readVersions(db: Db): Promise<Versions> {
        WHERE v.available_at <= now()
        GROUP BY s.code`,
     );
-    return Object.fromEntries(rows.map((row) => [row.code, `${row.n}:${row.last_vintage}`]));
+    const versions: Versions = Object.fromEntries(rows.map((row) => [row.code, `${row.n}:${row.last_vintage}`]));
+    // Le régime change quand le moteur stocke un calcul. Une base sans le moteur (migration 0011 absente) garde le flux des séries.
+    const { rows: [engine] } = await client.query<{ ready: boolean }>(`SELECT to_regclass('engine.regime_run') IS NOT NULL AS ready`);
+    if (engine?.ready) {
+      const { rows: [run] } = await client.query<{ n: string; last_run: string | null }>('SELECT count(*) AS n, max(run_id) AS last_run FROM engine.regime_run');
+      if (run?.last_run) versions[REGIME_KEY] = `${run.n}:${run.last_run}`;
+    }
+    return versions;
   });
 }
 

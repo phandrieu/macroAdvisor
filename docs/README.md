@@ -10,6 +10,7 @@
 | [database/loading.md](database/loading.md) | développeurs | Classeur et note → tables |
 | [database/ingestion.md](database/ingestion.md) | développeurs | Récupération des valeurs depuis les API publiques |
 | [database/point-in-time.md](database/point-in-time.md) | analystes, modélisation | Vintages, règles anti-fuite, ingestion |
+| [engine.md](engine.md) | analystes, développeurs | Moteur de régime macro : règles, seuils, abstention, vues par segment, commandes |
 | [agents.md](agents.md) | utilisateurs d'agents | Serveur MCP, outils, interface SQL, sécurité |
 | [deployment.md](deployment.md) | mainteneurs | Production : workflow, Docker, Caddy, secrets, préparation du serveur |
 | [chatbot.md](chatbot.md) | développeurs, utilisateurs | Onglet Assistant : chat Claude + OpenUI, réglages, sécurité |

@@ -1,10 +1,11 @@
-// Application : connexion (AuthGate), puis la coque commune aux deux vues : rail à gauche, bandeau live en haut,
-// Desk ou Assistant selon l'adresse (#dashboard, #assistant), palette ⌘K, choix des séries et invitations.
-// Le catalogue et le flux live sont ouverts ici, une fois, pour les deux vues.
+// Application : connexion (AuthGate), puis la coque commune aux trois vues : rail à gauche, bandeau live en haut,
+// Desk, régime macro ou Assistant selon l'adresse (#dashboard, #regime, #assistant), palette ⌘K, choix des séries
+// et invitations. Le catalogue et le flux live sont ouverts ici, une fois, pour toutes les vues.
 
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { connectLive, useCatalog } from '../dashboard/api.ts';
 import { Desk } from '../dashboard/Desk.tsx';
+import { RegimeView } from '../regime/RegimeView.tsx';
 import { SeriesPicker } from '../dashboard/SeriesPicker.tsx';
 import { showNewWidget, useUi } from '../dashboard/store.ts';
 import { Skeleton } from '../dashboard/ui.tsx';
@@ -17,6 +18,8 @@ import { Ticker } from './Ticker.tsx';
 import './app.css';
 
 // OpenUI pèse lourd : l'Assistant n'est chargé qu'à sa première ouverture.
+const TITLES: Record<Route, string> = { desk: 'Rates desk', regime: 'Macro regime', assistant: 'Assistant' };
+
 const Assistant = lazy(() => import('../assistant/Assistant.tsx').then((m) => ({ default: m.Assistant })));
 
 function useRoute(): Route {
@@ -47,7 +50,7 @@ function Shell() {
   }, []);
 
   useEffect(() => {
-    document.title = route === 'assistant' ? 'Assistant · macroAdvisor' : 'Rates desk · macroAdvisor';
+    document.title = `${TITLES[route]} · macroAdvisor`;
   }, [route]);
 
   // ⌘K / Ctrl+K ouvre ou ferme la palette depuis n'importe où, même dans un champ.
@@ -82,6 +85,8 @@ function Shell() {
             <Suspense fallback={<div className="view-loading"><Skeleton lines={4} /></div>}>
               <Assistant />
             </Suspense>
+          ) : route === 'regime' ? (
+            <RegimeView />
           ) : (
             <Desk />
           )}

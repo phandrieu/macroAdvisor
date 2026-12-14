@@ -1,9 +1,10 @@
 // Palette ⌘K (Ctrl+K hors Mac) : chercher une série et l'ajouter au Desk (Entrée : courbe, Maj+Entrée : chiffre clé),
-// lancer une commande, ou poser une question libre à l'agent (« Ask the desk »), depuis n'importe quelle vue.
+// lancer une commande (vues, widgets, explication du régime macro par l'agent), ou poser une question libre à l'agent
+// (« Ask the desk »), depuis n'importe quelle vue.
 // Liste au format combobox + listbox : les flèches déplacent la sélection, le focus reste dans le champ.
 // La recherche elle-même est dans palette.ts (module pur, testé).
 
-import { ArrowRight, ChartSpline, CornerDownLeft, Gauge, LayoutGrid, LogOut, RotateCcw, Rss, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ChartSpline, Compass, CornerDownLeft, Gauge, LayoutGrid, LogOut, RotateCcw, Rss, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useAuth, useCatalog } from '../dashboard/api.ts';
 import { frequencyName, zoneCode } from '../dashboard/format.ts';
@@ -11,15 +12,19 @@ import { showNewWidget, useDesk, useUi } from '../dashboard/store.ts';
 import { Kbd, ProxyTag, SMALL_ICON } from '../dashboard/ui.tsx';
 import { hashOf, type Route } from './route.ts';
 import { buildPalette, flatten, step, type Command, type PaletteItem } from './palette.ts';
+import { explainPrompt } from '../regime/model.ts';
 
-type CommandId = 'go-desk' | 'go-assistant' | 'add-chart' | 'add-stat' | 'add-feed' | 'add-agent' | 'invite' | 'reset' | 'sign-out';
+type CommandId = 'go-desk' | 'go-regime' | 'go-assistant' | 'ask-regime' | 'add-chart' | 'add-stat' | 'add-feed' | 'add-regime' | 'add-agent' | 'invite' | 'reset' | 'sign-out';
 
 const COMMANDS: (Command & { id: CommandId; icon: LucideIcon })[] = [
   { id: 'go-desk', title: 'Go to the Desk', hint: 'View', keywords: 'dashboard home grid widgets', icon: LayoutGrid },
+  { id: 'go-regime', title: 'Open the macro regime', hint: 'View', keywords: 'engine quadrant regime fixed income views segments rules signals', icon: Compass },
   { id: 'go-assistant', title: 'Open the Assistant', hint: 'View', keywords: 'chat claude conversation', icon: Sparkles },
+  { id: 'ask-regime', title: 'Ask Claude to explain the regime', hint: 'Agent', keywords: 'engine macro regime why explain quadrant views get_regime', icon: Sparkles },
   { id: 'add-chart', title: 'Add a chart…', hint: 'Widget', keywords: 'new plot line curve series', icon: ChartSpline },
   { id: 'add-stat', title: 'Add a key figure…', hint: 'Widget', keywords: 'new stat number kpi tile', icon: Gauge },
   { id: 'add-feed', title: 'Add the release feed', hint: 'Widget', keywords: 'new latest releases vintages publications', icon: Rss },
+  { id: 'add-regime', title: 'Add the macro regime panel', hint: 'Widget', keywords: 'new engine quadrant fixed income views', icon: Compass },
   { id: 'add-agent', title: 'Add an agent', hint: 'Widget', keywords: 'new claude question ask', icon: Sparkles },
   { id: 'invite', title: 'Invite a colleague', hint: 'Account', keywords: 'link user account join', icon: UserPlus },
   { id: 'reset', title: 'Reset the layout', hint: 'Desk', keywords: 'default restore widgets', icon: RotateCcw },
@@ -55,7 +60,7 @@ export function CommandPalette({ route }: { route: Route }) {
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  const commands = useMemo(() => COMMANDS.filter((c) => !(c.id === 'go-desk' && route === 'desk') && !(c.id === 'go-assistant' && route === 'assistant')), [route]);
+  const commands = useMemo(() => COMMANDS.filter((c) => !(c.id === 'go-desk' && route === 'desk') && !(c.id === 'go-regime' && route === 'regime') && !(c.id === 'go-assistant' && route === 'assistant')), [route]);
   const groups = useMemo(() => buildPalette(query, series, commands), [query, series, commands]);
   const items = useMemo(() => flatten(groups), [groups]);
   const index = items.length ? Math.min(active, items.length - 1) : -1;
@@ -72,10 +77,13 @@ export function CommandPalette({ route }: { route: Route }) {
     if (item.type === 'series') return added(showNewWidget(alternate ? 'stat' : 'chart', { series: [item.series.code] }));
     switch (item.command.id as CommandId) {
       case 'go-desk': close(); location.hash = hashOf('desk'); return;
+      case 'go-regime': close(); location.hash = hashOf('regime'); return;
       case 'go-assistant': close(); location.hash = hashOf('assistant'); return;
       case 'add-chart': openUi({ palette: false, picker: 'chart' }); return;
       case 'add-stat': openUi({ palette: false, picker: 'stat' }); return;
       case 'add-feed': return added(showNewWidget('feed'));
+      case 'add-regime': return added(showNewWidget('regime'));
+      case 'ask-regime': return added(showNewWidget('agent', { title: 'Regime brief', prompt: explainPrompt(), ask: true }));
       case 'add-agent': return added(showNewWidget('agent'));
       case 'invite': openUi({ palette: false, invite: true }); return;
       case 'reset': useDesk.getState().reset(); close(); location.hash = hashOf('desk'); return;

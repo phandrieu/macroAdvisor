@@ -1,7 +1,7 @@
 // Widgets du Desk : cadre commun (barre de titre qui sert de poignée, actions au survol), courbe, chiffre clé,
-// flux des dernières publications. L'agent est dans AgentWidget.tsx.
+// flux des dernières publications. L'agent est dans AgentWidget.tsx, le régime macro dans frontend/regime/RegimeCard.tsx.
 
-import { ArrowDownRight, ArrowUpRight, ChartSpline, Gauge, GripVertical, LineChart as LineIcon, Minus, Pencil, Rss, Sparkles, Table2, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ChartSpline, Compass, Gauge, GripVertical, LineChart as LineIcon, Minus, Pencil, Rss, Sparkles, Table2, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useCatalog, useLive, useSeries, type SeriesInfo } from './api.ts';
 import { formatAge, formatChange, formatDate, formatStamp, formatValue, frequencyName, sinceStart, splitValue, zoneCode } from './format.ts';
@@ -13,7 +13,7 @@ import { ProxyTag, Segmented, SERIES_COLORS, Skeleton, SMALL_ICON, useNow } from
 export type WidgetProps<W extends Widget> = { widget: W; onChange: (patch: Partial<W>) => void; onRemove: () => void };
 
 /** Icône de chaque type de widget : barre de titre, menu d'ajout, palette ⌘K. */
-export const KIND_ICON: Record<WidgetKind, LucideIcon> = { chart: ChartSpline, stat: Gauge, feed: Rss, agent: Sparkles };
+export const KIND_ICON: Record<WidgetKind, LucideIcon> = { chart: ChartSpline, stat: Gauge, feed: Rss, agent: Sparkles, regime: Compass };
 
 /**
  * Cadre commun : barre de titre (poignée de déplacement), réglages toujours visibles (`tools`),

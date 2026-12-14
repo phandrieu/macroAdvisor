@@ -19,6 +19,8 @@
   --up: #7fc4a4;
   --down: #e39b9b;
   --warn: #d9a75a;
+  --view-pos: #4a9cf0; /* vue de segment positive (surpondérer), barre divergente du régime */
+  --view-neg: #ec7a3c; /* vue négative (sous-pondérer) ; le signe est toujours écrit à côté */
   --sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Consolas, monospace;
   --radius: 3px;

@@ -34,6 +34,8 @@ Il vient du métier : la base est point-in-time, et le stratégiste a besoin de 
 
 **Séries d'une courbe**, dans cet ordre fixe et jamais recyclé : `#4a9cf0`, `#ec7a3c`, `#22b393`, `#c99130`. Une courbe a 4 séries au plus, donc jamais de cinquième couleur. La couleur suit la série : en retirer une ne repeint pas les autres. La palette passe le validateur du skill `dataviz` sur la surface Panel (`--mode dark`) : bande de luminosité, saturation, séparation pour les daltonismes, contraste.
 
+**Vues du moteur de régime** (`--view-pos`, `--view-neg`) : bleu `#4a9cf0` pour une vue positive (surpondérer), orange `#ec7a3c` pour une vue négative, les deux premières couleurs de séries, déjà validées ensemble. Ce n'est ni une hausse ni une baisse : le vert et le rouge de Up / Down n'y servent pas. Le score signé est toujours écrit à côté de la barre.
+
 ## 3. Typographie
 
 - **Geist** (variable) pour tout le texte. Hiérarchie par la graisse et la couleur, pas par la taille.
@@ -47,6 +49,7 @@ Il vient du métier : la base est point-in-time, et le stratégiste a besoin de 
 - **Valeur clé** : le nombre en grand, l'unité en plus petit à côté ; la variation dans une pastille teintée avec une flèche ; une mini-courbe en dégradé avec un point sur la dernière valeur.
 - **Rail** : icônes de 36 px, vue active marquée d'une barre d'accent ; une info-bulle nomme chaque icône. Recherche, invitation et compte en bas.
 - **Bandeau live** : 34 px, chasse fixe. Zone, libellé, valeur, variation avec ▲ ou ▼. Bouton pause.
+- **Barre divergente −4…+4** (vues par segment du régime) : filet horizontal, trait central plus marqué pour 0, barre qui part du centre, score signé en chasse fixe à droite ; pointillés quand le moteur n'a pas de vue. Les « pourquoi » (conditions ✓/✗/?, règles) se déplient sur place avec `<details>`.
 - **Palette ⌘K** : champ en haut avec `esc`, groupes en capitales, lignes avec une pastille (icône ou zone), un titre, une ligne de détail et le raccourci à droite ; ligne active marquée d'un filet d'accent à gauche ; pied avec les touches.
 - **Boutons** : rayon 3 px, retour tactile en `:active` (léger enfoncement), focus visible à l'accent. Pas de halo. Le bouton d'envoi de l'agent est rond.
 - **Champs** : libellé au-dessus, aide en dessous, erreur sous le champ. Pas de libellé flottant.

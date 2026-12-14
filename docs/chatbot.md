@@ -42,6 +42,7 @@ Créez un compte avec `npm run auth -- invite` si ce n'est pas fait, ouvrez le l
 | `GET /api/chat/session` | session | `{ status, model, user }`. Le front l'appelle au chargement pour savoir qui est connecté. |
 | `POST /api/chat` | session | Corps AG-UI `{ threadId, runId, messages }`, messages au format OpenAI. Réponse en flux SSE AG-UI. |
 | `GET /api/chat/dashboard/*` | session | API du Desk : voir [dashboard.md](dashboard.md). |
+| `GET /api/chat/regime?as_of=AAAA-MM-JJ` | session | Dernier régime calculé par le moteur à cette date ou avant (outil `get_regime`, détail complet). Une date seule vaut fin de journée UTC ; sans `as_of`, maintenant. Sert la vue **Regime** et le widget du régime ([engine.md](engine.md#dans-le-site)). |
 
 La session est le cookie `madv_session` (`HttpOnly`, `SameSite=Lax`), posé à la connexion. Sans lui, toutes ces routes répondent 401, sans en-tête `WWW-Authenticate` pour que le navigateur n'ouvre pas sa propre fenêtre de connexion. Un `POST` venu d'une autre origine est refusé (403). L'ancienne authentification Basic (`CHAT_BASIC_AUTH_*`) n'existe plus.
 
@@ -64,13 +65,14 @@ Au plus 3 questions sont traitées en même temps ; au-delà, le serveur répond
 | Repli serveur | `fallbacks: "default"` (bêta `server-side-fallback-2026-07-01`) | Si Opus refuse une demande, l'API la rejoue sur le modèle de repli prévu pour ce motif. Un refus restant est signalé à l'utilisateur. |
 | Cache de prompt | `cache_control` sur le prompt système | Le prompt système (consignes et bibliothèque OpenUI) pèse environ 14 000 jetons et ne change qu'avec la date du jour. Il est mis en cache. |
 
-Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, communes avec le serveur MCP, puis les règles du chat (`CHAT_RULES` dans `server/chat.ts` : citer série, période, date de publication et unité, recopier les avertissements, ne rien inventer), puis la grammaire OpenUI générée par `openuiChatLibrary.prompt()`. La date du jour est ajoutée dans un bloc séparé, après le point de cache.
+Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, communes avec le serveur MCP (dont la consigne de passer par `get_regime` pour le régime et de ne jamais en modifier un score), puis les règles du chat (`CHAT_RULES` dans `server/chat.ts` : citer série, période, date de publication et unité, recopier les avertissements, ne rien inventer), puis la grammaire OpenUI générée par `openuiChatLibrary.prompt()`. La date du jour est ajoutée dans un bloc séparé, après le point de cache.
 
 ## Front
 
 - `frontend/assistant/Assistant.tsx` : `<AgentInterface>` d'OpenUI, avec `fetchLLM`, `agUIAdapter` et `openAIMessageFormat`, et la bibliothèque de composants `openuiChatLibrary`. Il s'affiche dans la coque de l'application (`frontend/app/App.tsx`), sous le bandeau live et à droite du rail, derrière la même connexion que le Desk. Le cookie part tout seul avec chaque requête. Si un appel renvoie 401, la session est considérée comme expirée et la page de connexion revient.
 - `frontend/dashboard/openuiTheme.ts` : le thème OpenUI aux couleurs du site, partagé par l'Assistant et le widget agent. Dans le vocabulaire d'OpenUI, `foreground` est la surface des cartes, pas la couleur du texte.
 - `frontend/dashboard/AgentWidget.tsx` : le widget agent du Desk. Il lit le même flux AG-UI avec `readSse` et rend la réponse avec le `Renderer` d'OpenUI. Un widget créé depuis la palette ⌘K (« Ask the desk ») pose sa question dès qu'il apparaît.
+- `frontend/regime/` : vue **Regime** (`#regime`, `#regime?as_of=AAAA-MM-JJ`) et widget du Desk. Ils lisent `api/chat/regime` avec le cookie de session partagé (un 401 ramène à la page de connexion) et affichent le calcul sans le refaire. Leurs boutons « Ask Claude » créent un widget agent qui lit le même résultat par `get_regime` (voir [engine.md](engine.md#dans-le-site)).
 - `frontend/app/App.tsx` charge l'Assistant par `import()` à sa première ouverture : OpenUI ne pèse pas sur le Desk tant qu'il n'y a pas de widget agent, lui aussi chargé à la demande.
 
 OpenUI (`@openuidev/*`, licence MIT) fonctionne ici sans le service Thesys : aucune donnée ne part vers Thesys. Le script `postinstall` de `@openuidev/lang-core` envoie de la télémétrie. Il n'est pas autorisé dans `allowScripts`, donc npm ne le lance pas. Pour une installation sans ce garde-fou, exportez `OPENUI_TELEMETRY_DISABLED=1`.

@@ -35,7 +35,7 @@ const TOOL_LABELS: Record<string, string> = {
 /** Premières questions proposées dans un widget vide : chacune s'appuie sur des séries de la base. */
 const SUGGESTIONS = [
   'Where is the US 10-year versus a month ago?',
-  'Latest US CPI, as first published',
+  'What is the current macro regime, and why?',
   'BTP–Bund spread over the past month',
 ];
 

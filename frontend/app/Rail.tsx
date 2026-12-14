@@ -1,7 +1,7 @@
-// Rail de navigation : marque, vues (Desk, Assistant), recherche ⌘K, invitations et compte.
+// Rail de navigation : marque, vues (Desk, Regime, Assistant), recherche ⌘K, invitations et compte.
 // Colonne d'icônes à gauche sur grand écran, barre horizontale en haut sur mobile ; une info-bulle nomme chaque icône.
 
-import { LayoutGrid, LogOut, RotateCcw, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import { Compass, LayoutGrid, LogOut, RotateCcw, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '../dashboard/api.ts';
 import { useDesk, useUi } from '../dashboard/store.ts';
@@ -50,6 +50,7 @@ export function Rail({ route }: { route: Route }) {
       </a>
       <div className="rail-group">
         <RailLink href={`#${hashOf('desk')}`} icon={LayoutGrid} label="Desk" current={route === 'desk'} />
+        <RailLink href={`#${hashOf('regime')}`} icon={Compass} label="Macro regime" current={route === 'regime'} />
         <RailLink href={`#${hashOf('assistant')}`} icon={Sparkles} label="Assistant" current={route === 'assistant'} />
       </div>
       <div className="rail-group rail-end">

@@ -3,6 +3,7 @@
 // POST /api/chat     corps AG-UI ({ messages } au format OpenAI), réponse en flux SSE AG-UI.
 // GET  /api/chat/session   compte connecté (cookie de session), ou 401.
 // /api/chat/auth/*   connexion, invitations, création de compte (server/auth.ts).
+// GET  /api/chat/regime?as_of=AAAA-MM-JJ   dernier régime calculé par le moteur (onglet Regime).
 // GET  /api/health   sans authentification, pour la supervision.
 // GET  /api/chat/dashboard/*   données du dashboard (server/dashboard.ts), même authentification.
 //
@@ -264,6 +265,17 @@ export function createChatServer(options: { streamTurn: StreamTurn; db: Db; acco
     if (path.startsWith(`${DASHBOARD_PREFIX}/`)) {
       if (handleDashboard(req, res, { db: options.db, hub, today, json })) return;
       return json(res, 404, { error: 'Introuvable' });
+    }
+    if (req.method === 'GET' && path === '/api/chat/regime') {
+      // Onglet « Regime » : même lecture seule que l'outil get_regime, résultat complet.
+      const asOf = new URL(req.url ?? '/', 'http://local').searchParams.get('as_of');
+      if (asOf !== null && !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/.test(asOf)) {
+        return json(res, 400, { error: 'as_of : AAAA-MM-JJ ou ISO 8601 avec fuseau' });
+      }
+      const when = asOf && asOf.length === 10 ? `${asOf}T23:59:59Z` : asOf;
+      return void runTool(options.db, 'get_regime', { ...(when ? { as_of: when } : {}), detail: 'full' })
+        .then((result) => json(res, result.isError ? 500 : 200, JSON.parse(result.text)))
+        .catch(() => json(res, 500, { error: 'Erreur interne' }));
     }
     if (req.method === 'POST' && path === '/api/chat') {
       return void chat(req, res).catch((error) => {

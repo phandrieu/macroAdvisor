@@ -1,18 +1,21 @@
 // Chat « Assistant » : Claude Opus répond aux questions sur la base, avec les outils de mcp/tools.ts.
 //
 // POST /api/chat     corps AG-UI ({ messages } au format OpenAI), réponse en flux SSE AG-UI.
-// GET  /api/chat/session   vérifie l'identifiant (le front l'appelle avant d'ouvrir le chat).
+// GET  /api/chat/session   compte connecté (cookie de session), ou 401.
+// /api/chat/auth/*   connexion, invitations, création de compte (server/auth.ts).
 // GET  /api/health   sans authentification, pour la supervision.
+// GET  /api/chat/dashboard/*   données du dashboard (server/dashboard.ts), même authentification.
 //
 // Les réponses de Claude sont écrites en OpenUI Lang et rendues par @openuidev/react-ui dans le front.
 // Voir docs/chatbot.md.
 
-import { timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
 import { openuiChatLibrary, openuiChatPromptOptions } from '@openuidev/react-ui/genui-lib';
 import { z } from 'zod';
 import { createDb, INSTRUCTIONS, runTool, TOOLS, type Db } from '../mcp/tools.ts';
+import { AUTH_PREFIX, createAccountStore, createLimiter, handleAuth, publicAccount, readCookie, sameOrigin, SESSION_COOKIE, type AccountStore } from './auth.ts';
+import { createLiveHub, DASHBOARD_PREFIX, handleDashboard, LIVE_INTERVAL_MS, readVersions } from './dashboard.ts';
 
 export const MODEL = 'claude-opus-5-5';
 export const MAX_TURNS = 10;
@@ -186,32 +189,12 @@ export function publicMessage(error: unknown): string {
   return 'Erreur pendant la réponse. Réessayez ; si cela persiste, prévenez l’administrateur.';
 }
 
-// ---------- Authentification ----------
-
-export type Credentials = { user: string; password: string };
-
-function sameText(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
-
-export function isAuthorized(header: string | undefined, expected: Credentials): boolean {
-  const match = /^Basic\s+(\S+)$/i.exec(header ?? '');
-  if (!match) return false;
-  const decoded = Buffer.from(match[1], 'base64').toString('utf8');
-  const colon = decoded.indexOf(':');
-  if (colon < 0) return false;
-  // Les deux comparaisons ont lieu dans tous les cas : pas de court-circuit révélateur.
-  const userOk = sameText(decoded.slice(0, colon), expected.user);
-  const passwordOk = sameText(decoded.slice(colon + 1), expected.password);
-  return userOk && passwordOk;
-}
-
 // ---------- Serveur HTTP ----------
 
-export function createChatServer(options: { streamTurn: StreamTurn; db: Db; credentials: Credentials; today?: () => string }): http.Server {
+export function createChatServer(options: { streamTurn: StreamTurn; db: Db; accounts: AccountStore; today?: () => string; liveIntervalMs?: number }): http.Server {
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10));
+  const hub = createLiveHub(() => readVersions(options.db), options.liveIntervalMs ?? LIVE_INTERVAL_MS);
+  const limiter = createLimiter();
   let running = 0;
 
   const json = (res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
@@ -266,15 +249,22 @@ export function createChatServer(options: { streamTurn: StreamTurn; db: Db; cred
     }
   }
 
-  return http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (req.method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok' });
     if (!path.startsWith('/api/chat')) return json(res, 404, { error: 'Introuvable' });
-    if (!isAuthorized(req.headers.authorization, options.credentials)) {
-      // Pas de WWW-Authenticate : le front affiche son propre formulaire au lieu de la fenêtre du navigateur.
-      return json(res, 401, { error: 'Identifiant ou mot de passe incorrect' });
+    if (path.startsWith(`${AUTH_PREFIX}/`)) {
+      if (handleAuth(req, res, { store: options.accounts, limiter, json, readBody })) return;
+      return json(res, 404, { error: 'Introuvable' });
     }
-    if (req.method === 'GET' && path === '/api/chat/session') return json(res, 200, { status: 'ok', model: MODEL });
+    const account = options.accounts.sessionAccount(readCookie(req.headers.cookie, SESSION_COOKIE));
+    if (!account) return json(res, 401, { error: 'Connectez-vous.' });
+    if (req.method === 'POST' && !sameOrigin(req)) return json(res, 403, { error: 'Origine refusée.' });
+    if (req.method === 'GET' && path === '/api/chat/session') return json(res, 200, { status: 'ok', model: MODEL, user: publicAccount(account) });
+    if (path.startsWith(`${DASHBOARD_PREFIX}/`)) {
+      if (handleDashboard(req, res, { db: options.db, hub, today, json })) return;
+      return json(res, 404, { error: 'Introuvable' });
+    }
     if (req.method === 'POST' && path === '/api/chat') {
       return void chat(req, res).catch((error) => {
         console.error('[chat]', error);
@@ -284,24 +274,26 @@ export function createChatServer(options: { streamTurn: StreamTurn; db: Db; cred
     }
     return json(res, 405, { error: 'Méthode non permise' });
   });
+  server.on('close', () => hub.close());
+  return server;
 }
 
 // ---------- Lancement : node --env-file-if-exists=.env server/chat.ts ----------
 
 if (import.meta.main) {
-  const user = process.env.CHAT_BASIC_AUTH_USER;
-  const password = process.env.CHAT_BASIC_AUTH_PASSWORD;
-  if (!user || !password || password.length < 12) {
-    console.error('Définissez CHAT_BASIC_AUTH_USER et CHAT_BASIC_AUTH_PASSWORD (12 caractères au moins) dans .env.');
-    process.exit(1);
-  }
+  const accounts = createAccountStore();
+  if (accounts.seedFirstInvite(process.env.AUTH_FIRST_INVITE)) console.log('Invitation du premier compte enregistrée (AUTH_FIRST_INVITE).');
+  if (accounts.accounts().length === 0) console.warn(`Aucun compte dans ${accounts.file} : créez une invitation avec npm run auth -- invite.`);
   if (!process.env.ANTHROPIC_API_KEY) console.warn('ANTHROPIC_API_KEY absente : le SDK cherchera un profil `ant auth login`.');
   const port = Number(process.env.CHAT_PORT ?? 4179);
   const host = process.env.CHAT_HOST ?? '127.0.0.1';
   const db = createDb('macroadvisor-chat');
-  const server = createChatServer({ streamTurn: anthropicStreamTurn(), db, credentials: { user, password } });
+  const server = createChatServer({ streamTurn: anthropicStreamTurn(), db, accounts });
   server.listen(port, host, () => console.log(`Chat : http://${host}:${port}/api/chat (modèle ${MODEL})`));
-  const stop = () => server.close(() => void db.pool.end().then(() => process.exit(0)));
+  const stop = () => {
+    server.close(() => void db.pool.end().then(() => process.exit(0)));
+    server.closeAllConnections(); // les flux live du dashboard restent ouverts sinon
+  };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 }

@@ -1,18 +1,28 @@
 :root {
   color-scheme: dark;
-  --canvas: #111416;
-  --chrome: #171b1e;
-  --hover: #1d2428;
-  --rule: #30383c;
-  --text: #e6eaeb;
-  --muted: #a4afb3;
-  --accent: #88c7ce;
+  /* Graphite et un seul accent (sarcelle). Voir frontend/dashboard/DESIGN.md. */
+  --canvas: #0c0f11;
+  --chrome: #0f1315;
+  --panel: #13171a;
+  --panel-2: #171c1f;
+  --hover: #1b2124;
+  --rule: #232a2e;
+  --rule-strong: #2f373c;
+  --text: #e8ecec;
+  --muted: #97a3a7;
+  --faint: #6b777c;
+  --accent: #86c9cc;
+  --accent-ink: #0b1516;
   --comparison: #889397;
-  --up: #8bc7ad;
-  --down: #e3a9a9;
-  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-  --gutter: clamp(16px, 3vw, 42px);
-  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --up: #7fc4a4;
+  --down: #e39b9b;
+  --warn: #d9a75a;
+  --sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --gutter: clamp(16px, 3vw, 40px);
+  font: 13px/1.5 var(--sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
   background: var(--canvas);
   color: var(--text);
 }
@@ -37,14 +47,21 @@ button:disabled { opacity: .48; cursor: default; }
 .skip:focus { top: 8px; }
 
 .masthead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: stretch;
   min-height: 48px;
   padding-inline: var(--gutter);
-  background: var(--chrome);
+  background: color-mix(in srgb, var(--chrome) 88%, transparent);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--rule);
 }
-nav { display: flex; align-items: stretch; gap: 21px; }
+nav { display: flex; align-items: stretch; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+nav a.wordmark { margin-right: 10px; color: var(--text); font-weight: 650; letter-spacing: -0.02em; font-size: 14px; border-bottom-color: transparent; }
+nav a.wordmark::before { content: ""; width: 7px; height: 7px; margin-right: 9px; border-radius: 2px; background: var(--accent); }
+.loading-line { color: var(--muted); }
 nav a {
   display: flex;
   align-items: center;
@@ -190,12 +207,8 @@ td { color: var(--muted); }
   .book-table tbody th { min-width: 112px; }
 }
 
-/* Assistant (frontend/assistant) : le chat occupe tout l’espace sous l’en-tête, sans faire défiler la page. */
+/* Assistant (frontend/assistant) : le chat occupe tout l’espace sous l’en-tête, sans faire défiler la page.
+   La connexion partagée avec le dashboard est stylée dans frontend/dashboard/dashboard.css. */
 main.assistant { padding: 0; }
 .assistant-chat { position: fixed; inset: var(--masthead-bottom, 49px) 0 0 0; }
 .assistant-chat .openui-agent-container { height: 100%; } /* OpenUI prend 100vh par défaut */
-.assistant-login { max-width: 360px; margin: 48px auto; display: grid; gap: 12px; }
-.assistant-login label { display: grid; gap: 4px; color: var(--muted); }
-.assistant-login input { padding: 8px 10px; background: var(--chrome); color: var(--text); border: 1px solid var(--rule); border-radius: 4px; font: inherit; }
-.assistant-login [role="alert"] { color: var(--down); }
-.assistant-login button { justify-self: start; }

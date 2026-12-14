@@ -1,10 +1,12 @@
 # Assistant : chat Claude sur la base
 
-L'onglet **Assistant** du site permet de poser une question en langage courant sur les séries stockées en base. Claude Opus 5.5 appelle les mêmes outils en lecture seule que le serveur MCP (voir [agents.md](agents.md)). Il répond en **OpenUI Lang**, que le front affiche sous forme de cartes, tableaux et graphiques.
+L'onglet **Assistant** du site permet de poser une question en langage courant sur les séries stockées en base. Claude Opus 5.5 appelle les mêmes outils en lecture seule que le serveur MCP (voir [agents.md](agents.md)). Il répond en **OpenUI Lang**, que le front affiche sous forme de cartes, tableaux et graphiques. Les widgets agent du Desk utilisent la même API (voir [dashboard.md](dashboard.md)).
+
+Le même serveur Node sert aussi les comptes ([auth.md](auth.md)) et l'API du Desk ([dashboard.md](dashboard.md)).
 
 ```mermaid
 flowchart LR
-  UI["Front (onglet Assistant)<br/>React + @openuidev/react-ui"] -- "POST /api/chat<br/>Basic auth" --> S["server/chat.ts<br/>(Node)"]
+  UI["Front (onglet Assistant)<br/>React + @openuidev/react-ui"] -- "POST /api/chat<br/>cookie de session" --> S["server/chat.ts<br/>(Node)"]
   S -- "flux SSE AG-UI" --> UI
   S -- "Messages API, streaming" --> C["Claude Opus 5.5"]
   S -- "outils de mcp/tools.ts<br/>READ ONLY, rôle macro_agent_ro" --> DB[("PostgreSQL")]
@@ -17,7 +19,8 @@ Prérequis : la base est démarrée et chargée (voir [database/README.md](datab
 | Variable | Rôle |
 |---|---|
 | `ANTHROPIC_API_KEY` | Clé de l'API Claude. Sans elle, le SDK cherche un profil `ant auth login`. |
-| `CHAT_BASIC_AUTH_USER`, `CHAT_BASIC_AUTH_PASSWORD` | Identifiant demandé par l'onglet. Le mot de passe fait 12 caractères au moins, sinon le serveur refuse de démarrer. |
+| `ACCOUNTS_FILE` | Fichier des comptes du site, `data/local/accounts.json` par défaut. Créez un compte avec `npm run auth -- invite` (voir [auth.md](auth.md)). |
+| `PUBLIC_URL` | Début des liens d'invitation de la CLI, `http://localhost:5173` par défaut. |
 | `AGENT_DATABASE_URL` | Connexion lecture seule (sinon `DATABASE_URL`, puis la base de développement). |
 | `CHAT_PORT`, `CHAT_HOST` | Facultatifs : `4179` et `127.0.0.1` par défaut. |
 
@@ -26,17 +29,21 @@ npm run chat     # serveur de chat, lit .env
 npm run dev      # front ; Vite transmet /api/chat au port 4179
 ```
 
-Ouvrez l'onglet **Assistant**, connectez-vous, posez une question. Le serveur de chat ne sert que l'API : le front reste servi par Vite en local et par Caddy en production.
+Le proxy de Vite garde l'en-tête `Host` du navigateur (`changeOrigin: false` dans `frontend/vite.config.ts`). Sinon, le contrôle d'origine des `POST` refuserait la connexion.
+
+Créez un compte avec `npm run auth -- invite` si ce n'est pas fait, ouvrez le lien, puis l'onglet **Assistant**, et posez une question. Le serveur de chat ne sert que l'API : le front reste servi par Vite en local et par Caddy en production.
 
 ## Points d'entrée
 
 | Méthode et chemin | Authentification | Rôle |
 |---|---|---|
 | `GET /api/health` | aucune | Supervision : `{"status":"ok"}`. |
-| `GET /api/chat/session` | Basic | Vérifie l'identifiant. Le formulaire de l'onglet l'appelle avant d'ouvrir le chat. |
-| `POST /api/chat` | Basic | Corps AG-UI `{ threadId, runId, messages }`, messages au format OpenAI. Réponse en flux SSE AG-UI. |
+| `/api/chat/auth/*` | selon la route | Connexion, invitations, déconnexion : voir [auth.md](auth.md). |
+| `GET /api/chat/session` | session | `{ status, model, user }`. Le front l'appelle au chargement pour savoir qui est connecté. |
+| `POST /api/chat` | session | Corps AG-UI `{ threadId, runId, messages }`, messages au format OpenAI. Réponse en flux SSE AG-UI. |
+| `GET /api/chat/dashboard/*` | session | API du Desk : voir [dashboard.md](dashboard.md). |
 
-Le 401 n'envoie pas d'en-tête `WWW-Authenticate`, pour que le navigateur n'ouvre pas sa propre fenêtre de connexion. L'identifiant est gardé dans `sessionStorage` : il disparaît à la fermeture de l'onglet. La comparaison se fait en temps constant.
+La session est le cookie `madv_session` (`HttpOnly`, `SameSite=Lax`), posé à la connexion. Sans lui, toutes ces routes répondent 401, sans en-tête `WWW-Authenticate` pour que le navigateur n'ouvre pas sa propre fenêtre de connexion. Un `POST` venu d'une autre origine est refusé (403). L'ancienne authentification Basic (`CHAT_BASIC_AUTH_*`) n'existe plus.
 
 ## Déroulé d'une question
 
@@ -61,9 +68,10 @@ Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, com
 
 ## Front
 
-- `frontend/assistant/Assistant.tsx` : formulaire de connexion, puis `<AgentInterface>` d'OpenUI, avec `fetchLLM`, `agUIAdapter` et `openAIMessageFormat`, et la bibliothèque de composants `openuiChatLibrary`. Si un appel renvoie 401, l'identifiant est oublié et le formulaire revient.
-- `frontend/assistant/mount.tsx` : monte et démonte React dans `#content`.
-- `frontend/main.ts` charge ce module par `import()` à l'ouverture de `#assistant`. React et OpenUI (environ 770 ko compressés) ne pèsent donc pas sur les onglets Investment et Research.
+- `frontend/assistant/Assistant.tsx` : `<AgentInterface>` d'OpenUI, avec `fetchLLM`, `agUIAdapter` et `openAIMessageFormat`, et la bibliothèque de composants `openuiChatLibrary`, derrière `AuthGate`, la même connexion que le Desk. Le cookie part tout seul avec chaque requête. Si un appel renvoie 401, la session est considérée comme expirée et la page de connexion revient.
+- `frontend/assistant/mount.tsx` : monte et démonte React dans `#content`, avec les styles du Desk (connexion, thème sombre).
+- `frontend/dashboard/AgentWidget.tsx` : le widget agent du Desk. Il lit le même flux AG-UI avec `readSse` et rend la réponse avec le `Renderer` d'OpenUI et un thème aux couleurs du site.
+- `frontend/main.ts` charge ce module par `import()` à l'ouverture de `#assistant`. React et OpenUI ne pèsent donc pas sur les onglets Investment et Research. Sur le Desk, le widget agent est lui aussi chargé à la demande.
 
 OpenUI (`@openuidev/*`, licence MIT) fonctionne ici sans le service Thesys : aucune donnée ne part vers Thesys. Le script `postinstall` de `@openuidev/lang-core` envoie de la télémétrie. Il n'est pas autorisé dans `allowScripts`, donc npm ne le lance pas. Pour une installation sans ce garde-fou, exportez `OPENUI_TELEMETRY_DISABLED=1`.
 
@@ -71,8 +79,8 @@ OpenUI (`@openuidev/*`, licence MIT) fonctionne ici sans le service Thesys : auc
 
 ## Tests
 
-`server/chat.test.ts` (lancé par `npm test`) simule Claude et la base : authentification, corps invalide, suite exacte des événements AG-UI pour une question avec appel d'outil, historique renvoyé à Claude, refus, nettoyage de l'historique, conversion des outils. Aucun appel réel n'est fait. Pour un essai réel, lancez `npm run chat` et posez une question courte : chaque question coûte des jetons Opus.
+`server/chat.test.ts` (lancé par `npm test`) simule Claude et la base : session exigée (compte de test de `server/testing.ts`), corps invalide, suite exacte des événements AG-UI pour une question avec appel d'outil, historique renvoyé à Claude, refus, nettoyage de l'historique, conversion des outils. Aucun appel réel n'est fait. Pour un essai réel, lancez `npm run chat` et posez une question courte : chaque question coûte des jetons Opus.
 
 ## Production
 
-En production, le serveur de chat tourne dans Docker à côté de la base (service `chat` de `deploy/compose.prod.yml`). Il écoute sur `127.0.0.1:4179`, derrière Caddy, qui lui transmet `/api/chat*` et `/api/health` sans mise en tampon. Il se connecte avec le login lecture seule `macro_agent`. Voir [deployment.md](deployment.md).
+En production, le serveur de chat tourne dans Docker à côté de la base (service `chat` de `deploy/compose.prod.yml`). Il écoute sur `127.0.0.1:4179`, derrière Caddy, qui lui transmet `/api/chat*` et `/api/health` sans mise en tampon. Il se connecte avec le login lecture seule `macro_agent`. Les comptes sont dans le volume Docker `accounts`. Voir [deployment.md](deployment.md).

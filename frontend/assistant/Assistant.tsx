@@ -1,12 +1,12 @@
-// Onglet « Assistant » : formulaire de connexion, puis chat OpenUI branché sur /api/chat (server/chat.ts).
+// Onglet « Assistant » : chat OpenUI branché sur /api/chat (server/chat.ts), derrière la même connexion que le dashboard.
 // Chargé à la demande depuis main.ts : React et OpenUI ne pèsent que sur cet onglet.
 
-import { useMemo, useState, type FormEvent } from "react"
+import { useMemo } from "react"
 import { AgentInterface, agUIAdapter, fetchLLM, openAIMessageFormat } from "@openuidev/react-ui"
 import { openuiChatLibrary } from "@openuidev/react-ui/genui-lib"
 import "@openuidev/react-ui/components.css"
-
-const STORAGE_KEY = "macroadvisor.chat.auth"
+import { useAuth } from "../dashboard/api.ts"
+import { AuthGate } from "../dashboard/Auth.tsx"
 
 const starters = [
   { displayText: "What is in the database?", prompt: "Give me an overview of the database: series, sources and open questions." },
@@ -15,59 +15,21 @@ const starters = [
   { displayText: "BTP–Bund spread", prompt: "Plot the Italy–Germany 10-year spread over the last year and flag any data warnings." },
 ]
 
-async function checkSession(token: string): Promise<"ok" | "denied" | "down"> {
-  try {
-    const res = await fetch("api/chat/session", { headers: { Authorization: token } })
-    if (res.ok) return "ok"
-    return res.status === 401 ? "denied" : "down"
-  } catch {
-    return "down"
-  }
-}
-
-function Login({ onReady }: { onReady: (token: string) => void }) {
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const token = `Basic ${btoa(unescape(encodeURIComponent(`${form.get("user")}:${form.get("password")}`)))}`
-    setBusy(true)
-    const status = await checkSession(token)
-    setBusy(false)
-    if (status === "ok") {
-      sessionStorage.setItem(STORAGE_KEY, token)
-      onReady(token)
-    } else setError(status === "denied" ? "Wrong user name or password." : "The assistant is unavailable right now.")
-  }
-
-  return (
-    <form className="assistant-login" onSubmit={submit}>
-      <h1>Assistant</h1>
-      <p>Ask Claude about the series stored in the database. Access is restricted to the team.</p>
-      <label>User<input name="user" autoComplete="username" required /></label>
-      <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      {error && <p role="alert">{error}</p>}
-      <button type="submit" disabled={busy}>{busy ? "Checking…" : "Sign in"}</button>
-    </form>
-  )
-}
-
-function Chat({ token, onSignOut }: { token: string; onSignOut: () => void }) {
+function Chat() {
+  const expired = useAuth((s) => s.expired)
+  // Le cookie de session part tout seul (même origine) ; un 401 ramène au formulaire de connexion.
   const llm = useMemo(
     () => fetchLLM({
       url: "api/chat",
       streamAdapter: agUIAdapter(),
       messageFormat: openAIMessageFormat,
-      headers: { Authorization: token },
       fetch: async (input, init) => {
         const res = await fetch(input, init)
-        if (res.status === 401) onSignOut()
+        if (res.status === 401) expired()
         return res
       },
     }),
-    [token, onSignOut],
+    [expired],
   )
   return (
     <div className="assistant-chat">
@@ -77,10 +39,5 @@ function Chat({ token, onSignOut }: { token: string; onSignOut: () => void }) {
 }
 
 export function Assistant() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(STORAGE_KEY) ?? "")
-  const signOut = useMemo(() => () => {
-    sessionStorage.removeItem(STORAGE_KEY)
-    setToken("")
-  }, [])
-  return token ? <Chat token={token} onSignOut={signOut} /> : <Login onReady={setToken} />
+  return <AuthGate><Chat /></AuthGate>
 }

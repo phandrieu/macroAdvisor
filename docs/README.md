@@ -13,5 +13,8 @@
 | [agents.md](agents.md) | utilisateurs d'agents | Serveur MCP, outils, interface SQL, sécurité |
 | [deployment.md](deployment.md) | mainteneurs | Production : workflow, Docker, Caddy, secrets, préparation du serveur |
 | [chatbot.md](chatbot.md) | développeurs, utilisateurs | Onglet Assistant : chat Claude + OpenUI, réglages, sécurité |
+| [dashboard.md](dashboard.md) | développeurs, utilisateurs | Desk : widgets, glisser-déposer, cookies de session, flux live, API |
+| [auth.md](auth.md) | mainteneurs, développeurs | Comptes, invitations, CLI `npm run auth`, session, premier compte en production |
+| [design.md](design.md) | développeurs front | Identité visuelle : palette, typographie, composants, élément signature, interdits |
 | [../data/sources/README.md](../data/sources/README.md) | développeurs, analystes | Routes d'accès API testées des 22 séries |
 | [../data/research/README.md](../data/research/README.md) | tout le monde | Dictionnaire des CSV de recherche du kit |

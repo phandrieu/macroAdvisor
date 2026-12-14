@@ -42,6 +42,15 @@ class DeployFilesTests(unittest.TestCase):
         self.assertLess(caddy.index("handle /api/chat*"), caddy.index("file_server"))
         self.assertIn("reverse_proxy 127.0.0.1:4179", caddy)
 
+    def test_accounts_live_in_a_volume_not_in_the_image(self):
+        compose = (DEPLOY / "compose.prod.yml").read_text(encoding="utf-8")
+        self.assertIn("accounts:/app/data/accounts", compose)
+        self.assertIn("ACCOUNTS_FILE: /app/data/accounts/", compose)
+        self.assertNotIn("CHAT_BASIC_AUTH", compose)
+        dockerfile = (DEPLOY / "chat.Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("chown node:node /app/data/accounts", dockerfile)
+        self.assertLess(dockerfile.index("chown node:node"), dockerfile.index("USER node"))
+
 
 if __name__ == "__main__":
     unittest.main()

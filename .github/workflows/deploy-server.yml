@@ -57,11 +57,10 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           BONDS_API_KEY: ${{ secrets.BONDS_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CHAT_BASIC_AUTH_USER: ${{ secrets.CHAT_BASIC_AUTH_USER }}
-          CHAT_BASIC_AUTH_PASSWORD: ${{ secrets.CHAT_BASIC_AUTH_PASSWORD }}
+          AUTH_FIRST_INVITE: ${{ secrets.AUTH_FIRST_INVITE }}
         run: |
           # Par l'entrée standard : les valeurs n'apparaissent ni dans les journaux ni dans la ligne de commande.
-          for name in POSTGRES_PASSWORD AGENT_DB_PASSWORD FRED_API_KEY BONDS_API_KEY ANTHROPIC_API_KEY CHAT_BASIC_AUTH_USER CHAT_BASIC_AUTH_PASSWORD; do
+          for name in POSTGRES_PASSWORD AGENT_DB_PASSWORD FRED_API_KEY BONDS_API_KEY ANTHROPIC_API_KEY AUTH_FIRST_INVITE; do
             printf '%s=%s\n' "$name" "${!name}"
           done | ssh -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
             "umask 077 && cat > '$APP_BASE/.env.tmp' && mv '$APP_BASE/.env.tmp' '$APP_BASE/.env'"
@@ -87,4 +86,4 @@ jobs:
           curl -fsS --retry 5 --retry-delay 3 "https://$DEPLOY_HOST/api/health"
           # Le chat doit refuser une requête sans mot de passe.
           code=$(curl -s -o /dev/null -w '%{http_code}' "https://$DEPLOY_HOST/api/chat/session")
-          test "$code" = 401 || { echo "/api/chat/session sans mot de passe : $code au lieu de 401"; exit 1; }
+          test "$code" = 401 || { echo "/api/chat/session sans session : $code au lieu de 401"; exit 1; }

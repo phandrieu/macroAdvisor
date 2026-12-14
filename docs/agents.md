@@ -2,7 +2,7 @@
 
 Un agent (Claude Code, Claude Desktop ou tout client MCP) lit la base par deux passerelles :
 
-1. **Le serveur MCP `macroadvisor-db`** ([`mcp/server.ts`](../mcp/server.ts)). C'est la voie recommandée : des outils typés, des réponses JSON et des garde-fous. Les outils sont définis une seule fois dans [`mcp/tools.ts`](../mcp/tools.ts), partagés avec le chat de l'application.
+1. **Le serveur MCP `macroadvisor-db`** ([`mcp/server.ts`](../mcp/server.ts)). C'est la voie recommandée : des outils typés, des réponses JSON et des garde-fous. Les outils sont définis une seule fois dans [`mcp/tools.ts`](../mcp/tools.ts), partagés avec le chat de l'application. Le Desk ([dashboard.md](dashboard.md)) lit lui aussi la base par `db.readOnly`, sous le même rôle : `agent.series`, `agent.get_observations` et un décompte des vintages de `obs.vintage` (joint à `catalog.series`) pour le flux live. Il n'a besoin d'aucun droit supplémentaire.
 2. **SQL direct** sous le login lecture seule `macro_agent`, par le schéma `agent` (fonctions et vues documentées), pour les clients qui ne parlent pas MCP.
 
 Les deux voies n'ont que des droits de lecture.

@@ -23,13 +23,15 @@
 
 ## Corrections apportées au tableau
 
+La v2 du tableau corrige les trois contradictions relevées par la note de revue : stade et révisions, republication de l'€STR, settlements. La v3, en attente de relecture, reprend les points ci-dessous. Les deux classeurs restent dans `data/local/sources/`, avec la liste des cellules modifiées.
+
 - HICP : `prc_hicp_fp` s'arrête en décembre 2025. Les tables ECOICOP 2 `prc_hicp_fpd` et `prc_hicp_minr` couvrent 2026 et contiennent l'indice (I25) et le taux annuel (RCH_A).
 - GDPNow : le 1,15 point du tableau est un RMSE, calculé sur la feuille TrackRecord de la Fed d'Atlanta.
 - TNX : ni Yahoo ni le Cboe ne permettent le stockage. DGS10 sert de substitut.
 
 ## FRED
 
-Le bloc `fred_api` du JSON donne les quatre appels utiles : valeur à une date, première publication, dates de publication et métadonnées. Ils ont été testés le 14/12/2026. Deux résultats confirment la note de Vincent :
+Le bloc `fred_api` du JSON donne les quatre appels utiles : valeur à une date, première publication, dates de publication et métadonnées. Ils ont été testés le 14/12/2026. Deux résultats confirment la note de revue :
 
 - CPI SA : la valeur de juin 2025 passe de 321,500 (vintage du 31/01/2026) à 321,435 (vintage du 15/03/2026). La série est donc révisée et ne devrait pas être notée « Définitive ». La série NSA ne bouge pas.
 - NFP : la variation P1 de novembre 2026 vaut −6 milliers à vintage commun, et −84 milliers si l'on mélange les vintages.

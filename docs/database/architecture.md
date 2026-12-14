@@ -19,6 +19,7 @@ La référence exhaustive (chaque table, colonne, contrainte, index, type énum�
 | `quant` | Résultats envisagés (C01, C11…), séries rattachées, spécifications de modèle, exécutions, prédictions, évaluations | chargeur (résultats envisagés) et modèles |
 | `review` | Toutes les feuilles de revue du classeur et toute la note de revue | chargeur |
 | `agent` | Interface de lecture pour les agents : vues et fonctions qui renvoient du JSON avec un statut. Rôle `macro_agent_ro` en lecture seule | migrations |
+| `engine` | Moteur de régime : entrées publiques hors catalogue et leurs valeurs point-in-time, calculs de régime (`regime_run`, `regime_segment`), vues de référence pour comparaison. Voir [../engine.md](../engine.md) | `python -m engine` |
 
 ## Vue d'ensemble
 

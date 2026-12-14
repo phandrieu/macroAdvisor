@@ -34,6 +34,14 @@ class DeployFilesTests(unittest.TestCase):
                 self.assertNotRegex(text, r"COPY\s+\.\s", "copie de tout le dépôt")
                 self.assertNotIn("data/local", text)
 
+    def test_engine_service_runs_from_the_tools_image(self):
+        compose = (DEPLOY / "compose.prod.yml").read_text(encoding="utf-8")
+        self.assertRegex(compose, r'(?ms)^  engine:\n    <<: \*db-tools\n.*?command: \["python", "-m", "engine", "cycle", "--every", "6"\]')
+        self.assertIn("COPY engine/ engine/", (DEPLOY / "db-tools.Dockerfile").read_text(encoding="utf-8"))
+        workflow = (ROOT / ".github" / "workflows" / "deploy-server.yml").read_text(encoding="utf-8")
+        self.assertRegex(workflow, r"rsync[^\n]*\\\n\s+db engine mcp server deploy ", "engine/ doit partir sur le serveur")
+        self.assertIn("chat ingest engine", (DEPLOY / "server-update.sh").read_text(encoding="utf-8"))
+
     def test_chat_image_skips_install_scripts(self):
         self.assertIn("--ignore-scripts", (DEPLOY / "chat.Dockerfile").read_text(encoding="utf-8"))
 

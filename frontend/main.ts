@@ -3,6 +3,7 @@ import "@fontsource-variable/geist-mono"
 import type { Issuer, WorkshopSnapshot } from "./types.ts"
 import { change, countryName, date, escape, label, quantity, webUrl } from "./format.ts"
 import { renderInvestment } from "./investment.ts"
+import { renderRegime } from "./regime.ts"
 import { connectTable, issuerLink, metric } from "./view.ts"
 
 const content = document.querySelector<HTMLElement>("#content")!
@@ -134,7 +135,19 @@ function reactRoute(): ReactView | undefined {
   return undefined
 }
 
+function isRegimeRoute() {
+  const route = location.hash.slice(1)
+  return route === "regime" || route.startsWith("regime?")
+}
+
 function renderRoute() {
+  if (isRegimeRoute()) {
+    unmountReact()
+    document.title = "macroAdvisor · Regime"
+    setCurrentView("regime")
+    void renderRegime(content)
+    return
+  }
   const view = reactRoute()
   if (view) return void renderReact(view)
   unmountReact()
@@ -155,6 +168,10 @@ function renderRoute() {
 }
 
 async function load() {
+  if (isRegimeRoute()) {
+    renderRoute()
+    return
+  }
   if (reactRoute()) {
     renderRoute()
     snapshot = await fetch(new URL("api/workshop.json", document.baseURI)).then((r) => r.ok ? r.json() as Promise<WorkshopSnapshot> : undefined).catch(() => undefined)

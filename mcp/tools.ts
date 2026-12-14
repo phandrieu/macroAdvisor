@@ -80,6 +80,29 @@ export function fitPayload(payload: unknown, maxText = MAX_TEXT): string {
   return text;
 }
 
+/**
+ * Version courte du régime pour le modèle : sans les conditions détaillées de chaque état.
+ * Les signaux gardent valeur, unité, statut, raison d'abstention, période, disponibilité et sources.
+ */
+export function summarizeRegime(result: unknown): unknown {
+  if (!result || typeof result !== 'object' || (result as Row).status !== 'ok') return result;
+  const r = result as Record<string, any>;
+  const zones = Object.fromEntries(Object.entries(r.zones ?? {}).map(([zone, z]: [string, any]) => [zone, {
+    label: z.label, quadrant: z.quadrant, tags: z.tags, abstained: z.abstained, low_confidence: z.low_confidence,
+    dimensions: Object.fromEntries(Object.entries(z.dimensions ?? {}).map(([name, d]: [string, any]) => [name, {
+      state: d.state, trend: d.trend, confidence: d.confidence, reason: d.reason,
+    }])),
+  }]));
+  const signals = Object.fromEntries(Object.entries(r.signals ?? {}).map(([id, s]: [string, any]) => [id, {
+    value: s.value, unit: s.unit, status: s.status, reason: s.reason ?? undefined, last_period: s.last_period,
+    available_at: s.available_at, sources: s.sources, substitutes: s.substitutes, ref: s.ref,
+  }]));
+  const rules = (r.rules ?? []).map((rule: any) => ({
+    id: rule.id, chain: rule.chain, status: rule.status, fired: rule.fired, unknown: rule.unknown, missing: rule.missing,
+  }));
+  return { ...r, zones, signals, rules };
+}
+
 const seriesRef = z.string().min(1).describe('Code court (D-0001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, PAYEMS, DGS10…).');
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format AAAA-MM-JJ');
 
@@ -99,6 +122,7 @@ export const INSTRUCTIONS = [
   'Certaines séries sont alimentées par un substitut (warnings, describe_series.source) : ne le présentez jamais comme la série du catalogue.',
   'Rappelez l’unité, le type de valeur (quote_type), la date de disponibilité et la source de chaque chiffre cité.',
   'Les régimes et réactions de marché sont des hypothèses rapportées, pas des relations causales validées.',
+  'Pour le régime macro (US, zone euro) et les vues par segment obligataire, appelez `get_regime` : le calcul est déterministe (engine/rules.toml). Expliquez-le à partir des règles appliquées et des signaux, avec leurs dates ; ne modifiez aucun score, ne comblez aucune abstention, et donnez aussi les arguments contraires.',
 ].join('\n');
 
 export const TOOLS: ToolDef[] = [
@@ -188,11 +212,24 @@ export const TOOLS: ToolDef[] = [
     run: (db, { id }: { id: string }) => db.callJson('SELECT agent.review_item($1) AS result', [id]),
   },
   {
+    name: 'get_regime',
+    title: 'Régime macro et vues par segment',
+    description: 'Dernier régime calculé par le moteur déterministe à `as_of` ou avant : étiquette par zone (US, EZ : quadrant croissance × inflation, tags, dimensions abstenues), état et momentum de chaque dimension, signaux avec valeur, unité, source et date de disponibilité, règles appliquées ou indéterminées, vue de −4 à +4 par segment obligataire, avertissements, et comparaison avec les vues de référence du même jour. status = no_data si aucun calcul n’existe.',
+    input: {
+      as_of: z.string().datetime({ offset: true }).optional().describe('Instant de décision, ISO 8601 avec fuseau. Défaut : maintenant.'),
+      detail: z.enum(['summary', 'full']).default('summary').describe('summary : sans le détail des conditions ni la liste complète des signaux.'),
+    },
+    run: async (db, a: { as_of?: string; detail?: 'summary' | 'full' }) => {
+      const result = await db.callJson('SELECT agent.get_regime(coalesce($1::timestamptz, now())) AS result', [a.as_of ?? null]);
+      return (a.detail ?? 'summary') === 'full' ? result : summarizeRegime(result);
+    },
+  },
+  {
     name: 'describe_schema',
     title: 'Structure de la base',
-    description: 'Tables, colonnes, types et commentaires. Filtrer par schéma (ref, catalog, obs, quant, review, agent) et/ou table. À utiliser avant `run_sql`.',
+    description: 'Tables, colonnes, types et commentaires. Filtrer par schéma (ref, catalog, obs, quant, review, agent, engine) et/ou table. À utiliser avant `run_sql`.',
     input: {
-      schema: z.enum(['ref', 'catalog', 'obs', 'quant', 'review', 'agent']).optional(),
+      schema: z.enum(['ref', 'catalog', 'obs', 'quant', 'review', 'agent', 'engine']).optional(),
       table: z.string().max(63).optional(),
     },
     run: (db, { schema, table }: { schema?: string; table?: string }) => db.readOnly(async (client) => {

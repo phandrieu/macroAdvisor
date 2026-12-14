@@ -46,6 +46,13 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "db", "ingest", "--every", "6"]
 
+  # Moteur de régime : entrées publiques hors catalogue (taux neutres, point mort…), puis calcul du régime
+  # du jour dans engine.regime_run, toutes les 6 heures. Voir docs/engine.md.
+  engine:
+    <<: *db-tools
+    restart: unless-stopped
+    command: ["python", "-m", "engine", "cycle", "--every", "6"]
+
   chat:
     build: { context: .., dockerfile: deploy/chat.Dockerfile }
     image: macroadvisor-chat

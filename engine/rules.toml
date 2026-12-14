@@ -1,0 +1,1118 @@
+# Règles du moteur de régime macro — v0.2 (brouillon relu le 14/12/2026)
+#
+# Tout le raisonnement déterministe du moteur est ici, sans code :
+#   1. [[signal]]  : une série (catalogue ou entrée publique) → une série transformée → une valeur à as_of ;
+#   2. [[state]]   : état de chaque dimension (inflation, croissance…) par zone ;
+#   3. [[trend]]   : flèche de momentum de chaque dimension ;
+#   4. [quadrant]  : étiquette croissance × inflation, plus les tags des autres dimensions ;
+#   5. [[rule]]    : implications pour les segments obligataires (échelle −4..+4).
+# Le code (engine/) ne fait qu'appliquer ce fichier. Documentation : docs/engine.md.
+#
+# Origine des seuils (décision du 14/12/2026) :
+# - séries observées (Nature « Observation », « Publication officielle », « Enquête » du classeur) :
+#   seuil = percentile de l'historique propre de la série, calculé point-in-time (reduce = "pct_rank") ;
+# - grandeurs qui demandent un modèle (taux neutre, croissance potentielle, seuil d'emplois neutre) :
+#   lues dans une source publique datée (entrées « input: », voir engine/inputs.py) ;
+# - seuils de définition : bandes de l'Inflation Phazer (Amundi), 0 pour un solde d'enquête,
+#   100 pour l'ESI (moyenne de long terme par construction).
+#
+# Principes (note de revue quantitative, indicators.md) :
+# - point-in-time : chaque série est lue telle qu'elle était connue à as_of (obs.observations_as_of,
+#   engine.input_as_of) ; les variations se calculent dans cet état unique ;
+# - abstention : une donnée absente, trop courte ou périmée rend le signal « abstient » ; une condition
+#   qui en dépend est inconnue ; un état ou une règle dont l'issue dépend d'une inconnue est « indéterminé » ;
+# - les chaînes causales d'Amundi sont des hypothèses, pas des relations validées.
+#
+# Valeur d'une condition (value) : un nombre, un nom de [params], ou « signal:<id> » (« -signal:<id> »
+# pour l'opposé). Opérateurs : ">=", ">", "<=", "<", "==" (états de dimension).
+
+[meta]
+version = "0.2"
+scale_min = -4
+scale_max = 4
+zones = ["US", "EZ"]
+
+[params]
+# Percentiles de l'historique propre (0-100). 84 et 16 ≈ ±1 écart-type, 93 ≈ +1,5 écart-type pour une loi normale.
+pct_high = 84
+pct_low = 16
+pct_very_high = 93
+pct_stress = 90
+pct_liquidity_high = 95
+pct_liquidity_low = 5
+# Fenêtres (nombre d'observations de la série transformée) et historique minimal.
+window_daily_10y = 2520
+window_daily_3y = 756
+window_daily_1y = 252
+window_monthly_10y = 120
+min_daily = 252
+min_monthly = 36
+# Seul paramètre encore fixé à la main : demi-largeur minimale de la zone neutre quand une seule
+# estimation publique existe (zone euro). a_valider.
+neutral_min_halfwidth_pp = 0.25
+
+# ---------------------------------------------------------------------------
+# 1. Signaux
+# ---------------------------------------------------------------------------
+# source     : code du catalogue (D-XXXX) ou entrée publique (input:XXX) ; sources = [...] pour une fusion
+#              (la première source qui a une valeur pour une période l'emporte) ;
+# transform  : level | yoy | ann3m_log | diff_mean3 | mean3 | change_n | logchange_n
+#              (calculés dans l'état connu à as_of, donc dans un même vintage) ;
+# combine    : signal calculé à partir des séries de deux autres signaux (op = "sub"), alignées par date
+#              (la seconde est prise à sa dernière valeur connue à chaque date de la première) ;
+# reduce     : last (dernière valeur), pct_rank (rang percentile de la dernière valeur dans la fenêtre),
+#              median_abs (médiane des valeurs absolues dans la fenêtre) ;
+# max_age_days : au-delà, la dernière valeur est périmée → abstention.
+#
+# Doublons écartés : D-0349, D-0396, D-0375 = FRED DGS10 → seul D-0397 est lu ; D-0395 = D-0075.
+
+## États-Unis — inflation
+[[signal]]
+id = "us_cpi_yoy"
+zone = "US"
+source = "D-0002"            # CPI total NSA : base du glissement annuel publié
+transform = "yoy"
+reduce = "last"
+max_age_days = 75
+unit = "%"
+ref = "I1"
+
+[[signal]]
+id = "us_core_yoy"
+zone = "US"
+source = "D-0004"
+transform = "yoy"
+reduce = "last"
+max_age_days = 75
+unit = "%"
+ref = "I1"
+
+[[signal]]
+id = "us_core_3m_ann"
+zone = "US"
+source = "D-0003"            # SA obligatoire pour un rythme infra-annuel
+transform = "ann3m_log"
+reduce = "last"
+max_age_days = 75
+unit = "% annualisé (log)"
+ref = "note § 04"
+
+[[signal]]
+id = "us_infl_momentum"
+zone = "US"
+combine = { op = "sub", of = ["us_core_3m_ann", "us_core_yoy"] }
+reduce = "last"
+max_age_days = 75
+unit = "pp"
+ref = "momentum : rythme 3 mois − glissement annuel"
+
+[[signal]]
+id = "us_infl_momentum_band"
+zone = "US"
+combine = { op = "sub", of = ["us_core_3m_ann", "us_core_yoy"] }
+reduce = "median_abs"
+window = "window_monthly_10y"
+min_obs = "min_monthly"
+max_age_days = 75
+unit = "pp"
+ref = "écart habituel du momentum (médiane de |momentum| sur 10 ans)"
+
+## États-Unis — anticipations d'inflation (entrée publique hors catalogue)
+[[signal]]
+id = "us_be10y_pct"
+zone = "US"
+source = "input:T10YIE"
+transform = "level"
+reduce = "pct_rank"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "percentile"
+ref = "I9, I10"
+
+[[signal]]
+id = "us_be10y_3m_pct"
+zone = "US"
+source = "input:T10YIE"
+transform = "change_n"
+n = 63
+reduce = "pct_rank"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "percentile"
+ref = "I9"
+
+## États-Unis — croissance
+[[signal]]
+id = "us_nfp_3m"
+zone = "US"
+source = "D-0154"
+transform = "diff_mean3"
+reduce = "last"
+max_age_days = 75
+unit = "milliers d'emplois par mois"
+ref = "L1"
+
+[[signal]]
+id = "us_payroll_breakeven"
+zone = "US"
+source = "input:CLF16OV"     # population active (BLS) : sa croissance = emplois nécessaires à chômage constant
+transform = "change_n"
+n = 12
+scale = 0.0833333333333333   # variation sur 12 mois ramenée à un mois
+reduce = "last"
+max_age_days = 75
+unit = "milliers d'emplois par mois"
+ref = "L2 (seuil d'emplois neutre, chaîne 6)"
+
+[[signal]]
+id = "us_mfg_survey"
+zone = "US"
+source = "D-0093"            # SUBSTITUT : enquête de Philadelphie, solde centré sur 0 (pas l'ISM)
+transform = "mean3"
+reduce = "last"
+max_age_days = 75
+unit = "solde"
+ref = "G1 (substitut)"
+
+[[signal]]
+id = "us_mfg_3m_chg"
+zone = "US"
+source = "D-0093"
+transform = "change_n"
+n = 3
+reduce = "last"
+max_age_days = 75
+unit = "points"
+
+[[signal]]
+id = "us_mfg_3m_band"
+zone = "US"
+source = "D-0093"
+transform = "change_n"
+n = 3
+reduce = "median_abs"
+window = "window_monthly_10y"
+min_obs = "min_monthly"
+max_age_days = 75
+unit = "points"
+
+[[signal]]
+id = "us_gdpnow"
+zone = "US"
+source = "D-0152"
+transform = "level"
+reduce = "last"
+max_age_days = 120
+unit = "% t/t annualisé"
+ref = "G1"
+
+[[signal]]
+id = "us_trend_growth"
+zone = "US"
+source = "input:GDPC1MDLR"   # médiane de longue période du FOMC (SEP)
+transform = "level"
+reduce = "last"
+max_age_days = 200
+unit = "%"
+ref = "croissance potentielle (source publique)"
+
+## États-Unis — politique monétaire, taux neutre, courbe, prime de terme
+[[signal]]
+id = "us_policy_rate"
+zone = "US"
+source = "D-0253"            # borne haute de la fourchette cible (décision équipe)
+transform = "level"
+reduce = "last"
+max_age_days = 10
+unit = "%"
+ref = "M1"
+
+[[signal]]
+id = "us_real_policy"
+zone = "US"
+combine = { op = "sub", of = ["us_policy_rate", "us_core_yoy"] }
+reduce = "last"
+max_age_days = 10
+unit = "pp"
+ref = "M9"
+
+[[signal]]
+id = "us_rstar_hlw"
+zone = "US"
+source = "input:HLW_RSTAR_US"
+transform = "level"
+reduce = "last"
+max_age_days = 250
+unit = "%"
+ref = "taux neutre réel, Fed de New York (Holston-Laubach-Williams)"
+
+[[signal]]
+id = "us_rstar_sep"
+zone = "US"
+combine = { op = "sub", of = ["us_sep_ffr", "us_sep_pce"] }
+reduce = "last"
+max_age_days = 200
+unit = "%"
+ref = "taux neutre réel implicite du FOMC : fed funds de longue période − inflation PCE de longue période"
+
+[[signal]]
+id = "us_sep_ffr"
+zone = "US"
+source = "input:FEDTARMDLR"
+transform = "level"
+reduce = "last"
+max_age_days = 200
+unit = "%"
+
+[[signal]]
+id = "us_sep_pce"
+zone = "US"
+source = "input:PCECTPIMDLR"
+transform = "level"
+reduce = "last"
+max_age_days = 200
+unit = "%"
+
+[[signal]]
+id = "us_10y_level_pct"
+zone = "US"
+source = "D-0397"
+transform = "level"
+reduce = "pct_rank"
+window = "window_daily_3y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "percentile"
+ref = "C3, chaîne 4"
+
+[[signal]]
+id = "us_curve_proxy_bp"
+zone = "US"
+combine = { op = "sub", of = ["us_10y", "us_policy_rate"], scale = 100 }
+reduce = "last"
+max_age_days = 10
+unit = "pb"
+ref = "C1 (proxy : pas de 2 ans dans le catalogue)"
+
+[[signal]]
+id = "us_10y"
+zone = "US"
+source = "D-0397"
+transform = "level"
+reduce = "last"
+max_age_days = 10
+unit = "%"
+
+[[signal]]
+id = "us_tp_3m_pct"
+zone = "US"
+source = "D-0189"
+transform = "change_n"
+n = 63
+reduce = "pct_rank"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 20
+unit = "percentile"
+ref = "C2"
+
+[[signal]]
+id = "us_tp_3m_chg"
+zone = "US"
+source = "D-0189"
+transform = "change_n"
+n = 63
+reduce = "last"
+max_age_days = 20
+unit = "pp"
+
+[[signal]]
+id = "us_tp_3m_band"
+zone = "US"
+source = "D-0189"
+transform = "change_n"
+n = 63
+reduce = "median_abs"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 20
+unit = "pp"
+
+## Zone euro — inflation (total seulement : pas de sous-jacent dans le catalogue)
+[[signal]]
+id = "ez_hicp_yoy"
+zone = "EZ"
+sources = [
+  { source = "D-0017", transform = "yoy" },     # final (indice) prioritaire
+  { source = "D-0016", transform = "level" },   # flash (taux annuel) pour le dernier mois
+]
+reduce = "last"
+max_age_days = 70
+unit = "%"
+ref = "I5"
+
+[[signal]]
+id = "ez_infl_momentum"
+zone = "EZ"
+sources = [
+  { source = "D-0017", transform = "yoy" },
+  { source = "D-0016", transform = "level" },
+]
+then = { transform = "change_n", n = 3 }   # l'indice HICP n'est pas CVS : variation du glissement annuel
+reduce = "last"
+max_age_days = 70
+unit = "pp"
+
+[[signal]]
+id = "ez_infl_momentum_band"
+zone = "EZ"
+sources = [
+  { source = "D-0017", transform = "yoy" },
+  { source = "D-0016", transform = "level" },
+]
+then = { transform = "change_n", n = 3 }
+reduce = "median_abs"
+window = "window_monthly_10y"
+min_obs = "min_monthly"
+max_age_days = 70
+unit = "pp"
+
+## Zone euro — croissance (confiance faible : une seule source, allemande)
+[[signal]]
+id = "ez_esi_de"
+zone = "EZ"
+source = "D-0133"            # SUBSTITUT : ESI Allemagne (entreprises et ménages), pas le ZEW
+transform = "mean3"
+reduce = "last"
+max_age_days = 70
+unit = "indice (100 = moyenne de long terme)"
+ref = "G4 (substitut)"
+confidence = "low"
+
+[[signal]]
+id = "ez_esi_3m_chg"
+zone = "EZ"
+source = "D-0133"
+transform = "change_n"
+n = 3
+reduce = "last"
+max_age_days = 70
+unit = "points"
+confidence = "low"
+
+[[signal]]
+id = "ez_esi_3m_band"
+zone = "EZ"
+source = "D-0133"
+transform = "change_n"
+n = 3
+reduce = "median_abs"
+window = "window_monthly_10y"
+min_obs = "min_monthly"
+max_age_days = 70
+unit = "points"
+confidence = "low"
+
+## Zone euro — politique monétaire, taux neutre, liquidité, fragmentation
+[[signal]]
+id = "ez_dfr"
+zone = "EZ"
+source = "D-0263"
+transform = "level"
+reduce = "last"
+max_age_days = 10
+unit = "%"
+ref = "M2"
+
+[[signal]]
+id = "ez_real_policy"
+zone = "EZ"
+combine = { op = "sub", of = ["ez_dfr", "ez_hicp_yoy"] }   # inflation totale, faute de sous-jacent
+reduce = "last"
+max_age_days = 10
+unit = "pp"
+ref = "M9"
+
+[[signal]]
+id = "ez_rstar_hlw"
+zone = "EZ"
+source = "input:HLW_RSTAR_EA"
+transform = "level"
+reduce = "last"
+max_age_days = 250
+unit = "%"
+ref = "taux neutre réel zone euro, Fed de New York (Holston-Laubach-Williams)"
+
+[[signal]]
+id = "ez_estr_dfr_pct"
+zone = "EZ"
+combine = { op = "sub", of = ["ez_estr", "ez_dfr"], scale = 100 }
+reduce = "pct_rank"
+window = "window_daily_1y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "percentile"
+ref = "note § 05 (base €STR–DFR)"
+
+[[signal]]
+id = "ez_estr"
+zone = "EZ"
+source = "D-0264"
+transform = "level"
+reduce = "last"
+max_age_days = 10
+unit = "%"
+
+[[signal]]
+id = "it_de_spread_bp"
+zone = "EZ"
+source = "D-0234"
+transform = "level"
+reduce = "last"
+max_age_days = 10
+unit = "pb"
+ref = "K7"
+
+[[signal]]
+id = "it_de_spread_pct"
+zone = "EZ"
+source = "D-0234"
+transform = "level"
+reduce = "pct_rank"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "percentile"
+ref = "K7, F7"
+
+[[signal]]
+id = "it_de_spread_3m_pct"
+zone = "EZ"
+source = "D-0234"
+transform = "change_n"
+n = 63
+reduce = "pct_rank"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "percentile"
+
+[[signal]]
+id = "it_de_spread_3m_chg"
+zone = "EZ"
+source = "D-0234"
+transform = "change_n"
+n = 63
+reduce = "last"
+max_age_days = 10
+unit = "pb"
+
+[[signal]]
+id = "it_de_spread_3m_band"
+zone = "EZ"
+source = "D-0234"
+transform = "change_n"
+n = 63
+reduce = "median_abs"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "pb"
+
+[[signal]]
+id = "de_10y_level_pct"
+zone = "EZ"
+source = "D-0381"            # SUBSTITUT : rendement Bund 10 ans (Bundesbank), pas le future
+transform = "level"
+reduce = "pct_rank"
+window = "window_daily_3y"
+min_obs = "min_daily"
+max_age_days = 10
+unit = "percentile"
+
+## Global — énergie
+[[signal]]
+id = "brent_3m_pct"
+zone = "GLOBAL"
+source = "D-0075"            # SUBSTITUT : spot EIA, pas le future
+transform = "logchange_n"
+n = 63
+reduce = "pct_rank"
+window = "window_daily_10y"
+min_obs = "min_daily"
+max_age_days = 15
+unit = "percentile"
+ref = "E1"
+
+# ---------------------------------------------------------------------------
+# 2. États des dimensions
+# ---------------------------------------------------------------------------
+# Testés dans l'ordre, le premier vrai l'emporte. min_true = k : k conditions vraies suffisent
+# (par défaut : toutes). when = [] : état par défaut. Si l'issue dépend d'une condition inconnue,
+# la dimension s'abstient. tag : ajouté à l'étiquette quand l'état est atteint.
+
+## Inflation — bandes de l'Inflation Phazer, intervalles [a ; b[ (indicators.md § 1.2, correction J4)
+[[state]]
+zone = "US"
+dimension = "inflation"
+state = "hyperinflationniste"
+when = [{ signal = "us_cpi_yoy", op = ">=", value = 6.0 }]
+[[state]]
+zone = "US"
+dimension = "inflation"
+state = "inflationniste"
+when = [{ signal = "us_cpi_yoy", op = ">=", value = 3.0 }]
+[[state]]
+zone = "US"
+dimension = "inflation"
+state = "normal"
+when = [{ signal = "us_cpi_yoy", op = ">=", value = 2.0 }]
+[[state]]
+zone = "US"
+dimension = "inflation"
+state = "deflationniste"
+when = [{ signal = "us_cpi_yoy", op = "<", value = 2.0 }]
+
+# Bandes calibrées sur les États-Unis : leur usage sur le HICP est une extrapolation.
+[[state]]
+zone = "EZ"
+dimension = "inflation"
+state = "hyperinflationniste"
+when = [{ signal = "ez_hicp_yoy", op = ">=", value = 6.0 }]
+[[state]]
+zone = "EZ"
+dimension = "inflation"
+state = "inflationniste"
+when = [{ signal = "ez_hicp_yoy", op = ">=", value = 3.0 }]
+[[state]]
+zone = "EZ"
+dimension = "inflation"
+state = "normal"
+when = [{ signal = "ez_hicp_yoy", op = ">=", value = 2.0 }]
+[[state]]
+zone = "EZ"
+dimension = "inflation"
+state = "deflationniste"
+when = [{ signal = "ez_hicp_yoy", op = "<", value = 2.0 }]
+
+## Croissance
+[[state]]
+zone = "US"
+dimension = "croissance"
+state = "solide"
+min_true = 2
+when = [
+  { signal = "us_gdpnow", op = ">=", value = "signal:us_trend_growth" },
+  { signal = "us_mfg_survey", op = ">=", value = 0.0 },
+  { signal = "us_nfp_3m", op = ">=", value = "signal:us_payroll_breakeven" },
+]
+[[state]]
+zone = "US"
+dimension = "croissance"
+state = "faible"
+when = []
+
+[[state]]
+zone = "EZ"
+dimension = "croissance"
+state = "solide"
+when = [{ signal = "ez_esi_de", op = ">=", value = 100.0 }]
+[[state]]
+zone = "EZ"
+dimension = "croissance"
+state = "faible"
+when = []
+
+## Crédibilité monétaire : taux réel comparé à la zone neutre publique
+# Zone neutre US = [min ; max] des estimations HLW et SEP ; zone euro = HLW ± neutral_min_halfwidth_pp.
+[[state]]
+zone = "US"
+dimension = "credibilite_monetaire"
+state = "en_retard"
+tag = "Fed en retard"
+when = [
+  { signal = "us_real_policy", op = "<", value = "signal:us_neutral_low" },
+  { signal = "us_infl_momentum", op = ">=", value = "signal:us_infl_momentum_band" },
+]
+[[state]]
+zone = "US"
+dimension = "credibilite_monetaire"
+state = "restrictive"
+tag = "politique restrictive"
+when = [{ signal = "us_real_policy", op = ">", value = "signal:us_neutral_high" }]
+[[state]]
+zone = "US"
+dimension = "credibilite_monetaire"
+state = "accommodante"
+when = [{ signal = "us_real_policy", op = "<", value = "signal:us_neutral_low" }]
+[[state]]
+zone = "US"
+dimension = "credibilite_monetaire"
+state = "neutre"
+when = [{ signal = "us_real_policy", op = ">=", value = "signal:us_neutral_low" }]
+
+[[state]]
+zone = "EZ"
+dimension = "credibilite_monetaire"
+state = "en_retard"
+tag = "BCE en retard"
+when = [
+  { signal = "ez_real_policy", op = "<", value = "signal:ez_neutral_low" },
+  { signal = "ez_infl_momentum", op = ">=", value = "signal:ez_infl_momentum_band" },
+]
+[[state]]
+zone = "EZ"
+dimension = "credibilite_monetaire"
+state = "restrictive"
+tag = "politique restrictive"
+when = [{ signal = "ez_real_policy", op = ">", value = "signal:ez_neutral_high" }]
+[[state]]
+zone = "EZ"
+dimension = "credibilite_monetaire"
+state = "accommodante"
+when = [{ signal = "ez_real_policy", op = "<", value = "signal:ez_neutral_low" }]
+[[state]]
+zone = "EZ"
+dimension = "credibilite_monetaire"
+state = "neutre"
+when = [{ signal = "ez_real_policy", op = ">=", value = "signal:ez_neutral_low" }]
+
+## Crédibilité budgétaire
+[[state]]
+zone = "US"
+dimension = "credibilite_fiscale"
+state = "tension"
+tag = "tension sur la prime de terme"
+when = [{ signal = "us_tp_3m_pct", op = ">=", value = "pct_high" }]
+[[state]]
+zone = "US"
+dimension = "credibilite_fiscale"
+state = "calme"
+when = [{ signal = "us_tp_3m_pct", op = "<", value = "pct_high" }]
+
+[[state]]
+zone = "EZ"
+dimension = "credibilite_fiscale"
+state = "tension"
+tag = "fragmentation"
+min_true = 1
+when = [
+  { signal = "it_de_spread_pct", op = ">=", value = "pct_stress" },
+  { signal = "it_de_spread_3m_pct", op = ">=", value = "pct_stress" },
+]
+[[state]]
+zone = "EZ"
+dimension = "credibilite_fiscale"
+state = "calme"
+when = [
+  { signal = "it_de_spread_pct", op = "<", value = "pct_stress" },
+  { signal = "it_de_spread_3m_pct", op = "<", value = "pct_stress" },
+]
+
+## Liquidité du système (US : aucune série → abstient)
+[[state]]
+zone = "EZ"
+dimension = "liquidite_systeme"
+state = "tension"
+tag = "tension de liquidité"
+min_true = 1
+when = [
+  { signal = "ez_estr_dfr_pct", op = ">=", value = "pct_liquidity_high" },
+  { signal = "ez_estr_dfr_pct", op = "<=", value = "pct_liquidity_low" },
+]
+[[state]]
+zone = "EZ"
+dimension = "liquidite_systeme"
+state = "normale"
+when = [
+  { signal = "ez_estr_dfr_pct", op = "<", value = "pct_liquidity_high" },
+  { signal = "ez_estr_dfr_pct", op = ">", value = "pct_liquidity_low" },
+]
+
+## Risk-on / risk-off : aucune série (VIX, écarts de crédit, actions) → abstient dans les deux zones.
+
+# ---------------------------------------------------------------------------
+# 3. Flèches de momentum (nowcast : où va la dimension)
+# ---------------------------------------------------------------------------
+# hausse si signal ≥ band, baisse si signal ≤ −band, sinon stable. band = écart habituel (median_abs).
+[[trend]]
+zone = "US"
+dimension = "inflation"
+signal = "us_infl_momentum"
+band = "us_infl_momentum_band"
+[[trend]]
+zone = "EZ"
+dimension = "inflation"
+signal = "ez_infl_momentum"
+band = "ez_infl_momentum_band"
+[[trend]]
+zone = "US"
+dimension = "croissance"
+signal = "us_mfg_3m_chg"
+band = "us_mfg_3m_band"
+[[trend]]
+zone = "EZ"
+dimension = "croissance"
+signal = "ez_esi_3m_chg"
+band = "ez_esi_3m_band"
+[[trend]]
+zone = "US"
+dimension = "credibilite_fiscale"
+signal = "us_tp_3m_chg"
+band = "us_tp_3m_band"
+[[trend]]
+zone = "EZ"
+dimension = "credibilite_fiscale"
+signal = "it_de_spread_3m_chg"
+band = "it_de_spread_3m_band"
+
+# ---------------------------------------------------------------------------
+# 4. Zone neutre (calculée par le code à partir des signaux ci-dessus)
+# ---------------------------------------------------------------------------
+# Produit les signaux us_neutral_low/high et ez_neutral_low/high utilisés par les états.
+[[neutral]]
+zone = "US"
+estimates = ["us_rstar_hlw", "us_rstar_sep"]
+[[neutral]]
+zone = "EZ"
+estimates = ["ez_rstar_hlw"]
+
+# ---------------------------------------------------------------------------
+# 5. Étiquette composite
+# ---------------------------------------------------------------------------
+# Inflation « haute » = inflationniste ou hyperinflationniste (CPI ≥ 3 %, seuil de bascule de la
+# corrélation actions-obligations, indicators.md § 1.4).
+[quadrant]
+high_inflation_states = ["inflationniste", "hyperinflationniste"]
+low_inflation_states = ["deflationniste"]
+solide_haute = "Surchauffe"
+solide_normale = "Goldilocks"
+solide_basse = "Goldilocks désinflationniste"
+faible_haute = "Stagflation"
+faible_normale = "Ralentissement"
+faible_basse = "Ralentissement désinflationniste"
+
+# ---------------------------------------------------------------------------
+# 6. Segments et règles d'implication
+# ---------------------------------------------------------------------------
+# Vue d'un segment = somme, sur les groupes, de l'effet le plus fort (en valeur absolue) parmi les
+# règles déclenchées du groupe, bornée à [−4 ; +4]. Le groupe évite de compter deux fois la même idée.
+# status : active (22 séries + entrées publiques) | proxy (approximation signalée) | pending_data.
+# Signes : duration + = acheteur ; courbe + = pentification ; périphériques + = resserrement BTP–Bund.
+
+[segments]
+active = [
+  { id = "us_duration", zone = "US", label = "US duration" },
+  { id = "us_curve", zone = "US", label = "US curve (steepener +)" },
+  { id = "eu_duration", zone = "EZ", label = "EU duration" },
+  { id = "eu_curve", zone = "EZ", label = "EU curve (steepener +)" },
+  { id = "eu_periphery", zone = "EZ", label = "EU periphery (BTP–Bund)" },
+]
+blank = [
+  { id = "us_ig", zone = "US", label = "US IG", missing = ["écart IG US (BAMLC0A0CM)"] },
+  { id = "us_hy", zone = "US", label = "US HY", missing = ["écart HY US (BAMLH0A0HYM2)"] },
+  { id = "eu_ig", zone = "EZ", label = "EU IG", missing = ["écart IG euro"] },
+  { id = "eu_hy", zone = "EZ", label = "EU HY", missing = ["écart HY euro"] },
+  { id = "us_linkers", zone = "US", label = "US linkers", missing = ["taux réels (DFII10)"] },
+  { id = "eu_linkers", zone = "EZ", label = "EU linkers", missing = ["points morts ou swaps d'inflation euro"] },
+  { id = "usd_vs_eur", zone = "GLOBAL", label = "USD vs EUR", missing = ["EUR/USD ou dollar effectif (DTWEXBGS)"] },
+]
+
+## Chaîne 1 — Choc énergétique (indicators.md § 3.1)
+[[rule]]
+id = "C1-energie-hausse"
+chain = "§3.1 Choc énergétique"
+status = "active"
+group = "energie"
+when = [
+  { signal = "brent_3m_pct", op = ">=", value = "pct_high" },
+  { signal = "us_infl_momentum", op = ">=", value = "signal:us_infl_momentum_band" },
+]
+effects = [
+  { segment = "us_duration", score = -1 },
+  { segment = "us_curve", score = -1 },
+  { segment = "eu_duration", score = -1 },
+  { segment = "eu_curve", score = -1 },
+]
+rationale = "Le pétrole monte fortement et l'inflation accélère : les banques centrales restent vigilantes, la partie courte monte et la courbe s'aplatit."
+
+[[rule]]
+id = "C1-energie-reflux"
+chain = "§3.1 Choc énergétique"
+status = "active"
+group = "energie"
+when = [
+  { signal = "brent_3m_pct", op = "<=", value = "pct_low" },
+  { signal = "us_infl_momentum", op = "<=", value = "-signal:us_infl_momentum_band" },
+]
+effects = [
+  { segment = "us_duration", score = 1 },
+  { segment = "us_curve", score = 1 },
+  { segment = "eu_duration", score = 1 },
+  { segment = "eu_curve", score = 1 },
+]
+rationale = "Le choc pétrolier reflue et l'inflation ralentit : la désinflation rouvre la porte aux baisses de taux et la courbe se pentifie."
+
+## Chaîne 2 — Choc d'offre et anticipations (§ 3.2)
+[[rule]]
+id = "C2-desancrage"
+chain = "§3.2 Choc d'offre et anticipations"
+status = "active"
+group = "inflation_duration"
+when = [
+  { signal = "us_be10y_pct", op = ">=", value = "pct_stress" },
+  { signal = "us_be10y_3m_pct", op = ">=", value = "pct_high" },
+]
+effects = [
+  { segment = "us_duration", score = -2 },
+  { segment = "us_curve", score = 1 },
+]
+rationale = "Point mort 10 ans dans le haut de son historique ET en hausse rapide : risque de désancrage, donc de hausses supplémentaires et de prime de terme. Le point mort mêle anticipations et primes : c'est un signal de marché, pas une mesure directe des anticipations."
+
+## Chaîne 3 — Dominance budgétaire (§ 3.3)
+[[rule]]
+id = "C3-prime-de-terme"
+chain = "§3.3 Dominance budgétaire"
+status = "active"
+group = "fiscal_us"
+when = [{ signal = "us_tp_3m_pct", op = ">=", value = "pct_high" }]
+effects = [
+  { segment = "us_duration", score = -1 },
+  { segment = "us_curve", score = 1 },
+]
+rationale = "La prime de terme monte plus que d'habitude : les taux longs montent sans hausse anticipée des taux directeurs, la courbe se pentifie. L'effet sur le dollar reste vide (pas de série de change)."
+
+## Chaîne 4 — Plafond implicite du Trésor (§ 3.4)
+[[rule]]
+id = "C4-plafond-tresor"
+chain = "§3.4 Plafond implicite du Trésor"
+status = "active"
+group = "niveau_us"
+when = [{ signal = "us_10y_level_pct", op = ">=", value = "pct_very_high" }]
+effects = [{ segment = "us_duration", score = 1 }]
+rationale = "Taux 10 ans US dans le haut de leur historique récent : ne pas vendre la duration trop agressivement contre le Trésor."
+
+## Chaîne 5 — Inflation au-dessus de 3 % (§ 3.5)
+[[rule]]
+id = "C5-correlation-us"
+chain = "§3.5 Inflation au-dessus de 3 %"
+status = "active"
+group = "inflation_duration"
+when = [{ signal = "us_cpi_yoy", op = ">=", value = 3.0 }]
+effects = [{ segment = "us_duration", score = -1 }]
+rationale = "Au-dessus de 3 %, la corrélation actions-obligations devient positive selon Amundi et la duration couvre mal. La corrélation elle-même n'est pas mesurée (pas d'actions dans le catalogue)."
+
+[[rule]]
+id = "C5-correlation-ez"
+chain = "§3.5 Inflation au-dessus de 3 % (extrapolée à la zone euro)"
+status = "proxy"
+group = "inflation_duration_ez"
+when = [{ signal = "ez_hicp_yoy", op = ">=", value = 3.0 }]
+effects = [{ segment = "eu_duration", score = -1 }]
+rationale = "Même mécanisme supposé en zone euro ; le seuil de 3 % est calibré sur le CPI US."
+
+## Chaîne 6 — Marché du travail sous contrainte d'offre (§ 3.6)
+# Pas de règle de segment : la chaîne agit par le signal us_payroll_breakeven (population active),
+# qui sert de seuil à l'état de croissance US.
+
+## Chaîne 7 — Capex européen (§ 3.7)
+[[rule]]
+id = "C7-capex-europeen"
+chain = "§3.7 Capex européen"
+status = "pending_data"
+missing = ["émissions d'entreprises et d'agences", "impulsion budgétaire allemande"]
+group = "periphery_carry"
+when = []
+effects = [{ segment = "eu_periphery", score = 1 }]
+rationale = "Plus d'investissement, plus d'émissions : préférence pour les périphériques et l'IG. Aucune donnée dans le catalogue."
+
+## Chaîne 8 — Fragilité du crédit HY (§ 3.8)
+[[rule]]
+id = "C8-fragilite-hy"
+chain = "§3.8 Fragilité du crédit HY"
+status = "pending_data"
+missing = ["écart HY US", "écart HY euro"]
+group = "hy"
+when = []
+effects = [{ segment = "us_hy", score = -2 }]
+rationale = "Écarts HY resserrés avec les actions, sans amélioration des fondamentaux. Segment vide en v1."
+
+## Règles de régime (cadres § 1.2, § 1.4 et § 2.4, pas des chaînes § 3)
+[[rule]]
+id = "R-ralentissement-us"
+chain = "§1 Quadrant : ralentissement"
+status = "active"
+group = "quadrant_us"
+when = [
+  { signal = "dimension:US:croissance", op = "==", value = "faible" },
+  { signal = "dimension:US:inflation", op = "==", value = "normal" },
+]
+effects = [
+  { segment = "us_duration", score = 2 },
+  { segment = "us_curve", score = 1 },
+]
+rationale = "Croissance faible sans inflation haute : la duration redevient une couverture et les baisses se rapprochent (pentification par le bas)."
+
+[[rule]]
+id = "R-desinflation-us"
+chain = "§1 Quadrant : ralentissement désinflationniste"
+status = "active"
+group = "quadrant_us"
+when = [
+  { signal = "dimension:US:croissance", op = "==", value = "faible" },
+  { signal = "dimension:US:inflation", op = "==", value = "deflationniste" },
+]
+effects = [
+  { segment = "us_duration", score = 3 },
+  { segment = "us_curve", score = 1 },
+]
+rationale = "Croissance faible et inflation sous 2 % : régime le plus favorable à la duration."
+
+[[rule]]
+id = "R-stagflation-us"
+chain = "§1 Quadrant : stagflation"
+status = "active"
+group = "inflation_duration"
+when = [
+  { signal = "dimension:US:croissance", op = "==", value = "faible" },
+  { signal = "dimension:US:inflation", op = "==", value = "inflationniste" },
+]
+effects = [{ segment = "us_duration", score = -1 }]
+rationale = "Inflation haute et croissance faible : la duration ne protège pas et la Fed ne peut pas baisser. Même groupe que C5 : pas de double comptage."
+
+[[rule]]
+id = "R-surchauffe-us"
+chain = "§1 Quadrant : surchauffe"
+status = "active"
+group = "quadrant_us"
+when = [
+  { signal = "dimension:US:croissance", op = "==", value = "solide" },
+  { signal = "dimension:US:inflation", op = "==", value = "inflationniste" },
+]
+effects = [
+  { segment = "us_duration", score = -2 },
+  { segment = "us_curve", score = -1 },
+]
+rationale = "Croissance solide et inflation haute : risque que la Fed ouvre la porte aux hausses (déclencheur § 5), aplatissement par la partie courte."
+
+[[rule]]
+id = "R-ralentissement-ez"
+chain = "§1 Quadrant : ralentissement (zone euro)"
+status = "proxy"
+group = "quadrant_ez"
+when = [
+  { signal = "dimension:EZ:croissance", op = "==", value = "faible" },
+  { signal = "dimension:EZ:inflation", op = "==", value = "normal" },
+]
+effects = [{ segment = "eu_duration", score = 1 }]
+rationale = "Croissance faible en zone euro : soutient la partie courte et le retour de la BCE vers le bas (§ 2.2 G4). Croissance mesurée par l'ESI allemand seul : confiance faible."
+
+[[rule]]
+id = "R-desinflation-ez"
+chain = "§1 Quadrant : ralentissement désinflationniste (zone euro)"
+status = "proxy"
+group = "quadrant_ez"
+when = [
+  { signal = "dimension:EZ:croissance", op = "==", value = "faible" },
+  { signal = "dimension:EZ:inflation", op = "==", value = "deflationniste" },
+]
+effects = [
+  { segment = "eu_duration", score = 2 },
+  { segment = "eu_curve", score = 1 },
+]
+rationale = "Croissance faible et inflation sous 2 % en zone euro : la BCE a de la marge pour baisser. Croissance mesurée par l'ESI allemand seul."
+
+[[rule]]
+id = "R-fed-restrictive"
+chain = "§2.4 M9 Fonction de réaction"
+status = "active"
+group = "politique_us"
+when = [
+  { signal = "dimension:US:credibilite_monetaire", op = "==", value = "restrictive" },
+  { signal = "dimension:US:croissance", op = "==", value = "faible" },
+]
+effects = [
+  { segment = "us_duration", score = 1 },
+  { segment = "us_curve", score = 1 },
+]
+rationale = "Taux réel au-dessus de la zone neutre publique dans une économie qui ralentit : des baisses sont probables, la partie courte en profite le plus."
+
+[[rule]]
+id = "R-fed-en-retard"
+chain = "§2.4 M9 et § 3.2"
+status = "active"
+group = "politique_us"
+when = [{ signal = "dimension:US:credibilite_monetaire", op = "==", value = "en_retard" }]
+effects = [
+  { segment = "us_duration", score = -1 },
+  { segment = "us_curve", score = 1 },
+]
+rationale = "Taux réel sous la zone neutre alors que l'inflation accélère : risque de prime de terme et de pentification."
+
+[[rule]]
+id = "R-bce-restrictive"
+chain = "§2.4 M2 « short rates have gone too far »"
+status = "active"
+group = "politique_ez"
+when = [
+  { signal = "dimension:EZ:credibilite_monetaire", op = "==", value = "restrictive" },
+  { signal = "dimension:EZ:croissance", op = "==", value = "faible" },
+]
+effects = [
+  { segment = "eu_duration", score = 1 },
+  { segment = "eu_curve", score = 1 },
+]
+rationale = "BCE au-dessus de la zone neutre face à une croissance faible : la partie courte (2-3 ans) a de la valeur."
+
+[[rule]]
+id = "R-bce-en-retard"
+chain = "§2.4 M9 (zone euro)"
+status = "active"
+group = "politique_ez"
+when = [{ signal = "dimension:EZ:credibilite_monetaire", op = "==", value = "en_retard" }]
+effects = [
+  { segment = "eu_duration", score = -1 },
+  { segment = "eu_curve", score = -1 },
+]
+rationale = "Taux réel sous la zone neutre alors que l'inflation accélère : hausse de précaution possible, la partie courte monte."
+
+[[rule]]
+id = "R-fragmentation"
+chain = "§2.7 K7 et § 2.6 F7"
+status = "active"
+group = "periphery"
+when = [{ signal = "dimension:EZ:credibilite_fiscale", op = "==", value = "tension" }]
+effects = [{ segment = "eu_periphery", score = -2 }]
+rationale = "Écart BTP–Bund dans le haut de son historique ou en forte hausse : prime de risque budgétaire, sortir du portage périphérique."
+
+[[rule]]
+id = "R-portage-peripherique"
+chain = "§2.7 K7 Portage"
+status = "active"
+group = "periphery"
+when = [
+  { signal = "dimension:EZ:credibilite_fiscale", op = "==", value = "calme" },
+  { signal = "dimension:EZ:liquidite_systeme", op = "==", value = "normale" },
+]
+effects = [{ segment = "eu_periphery", score = 1 }]
+rationale = "Écart BTP–Bund sans tension et liquidité normale : le portage des souverains périphériques reste attractif."
+
+[[rule]]
+id = "R-liquidite-ez"
+chain = "§2.10 R3 Liquidité"
+status = "active"
+group = "periphery_liquidite"
+when = [{ signal = "dimension:EZ:liquidite_systeme", op = "==", value = "tension" }]
+effects = [{ segment = "eu_periphery", score = -1 }]
+rationale = "Un €STR qui s'écarte inhabituellement du DFR signale une tension de liquidité ; les actifs les moins liquides en souffrent d'abord."
+
+[[rule]]
+id = "R-bund-haut"
+chain = "§2.5 C3 Pression sur la partie longue (zone euro)"
+status = "proxy"
+group = "niveau_ez"
+when = [{ signal = "de_10y_level_pct", op = ">=", value = "pct_very_high" }]
+effects = [{ segment = "eu_duration", score = 1 }]
+rationale = "Bund 10 ans dans le haut de son historique récent : point d'entrée en duration. Transposition de la chaîne 4, sans équivalent du Trésor US en zone euro."

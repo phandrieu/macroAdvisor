@@ -21,6 +21,7 @@
     "db:agent-user": ".venv/bin/python -m db agent-user",
     "db:test": ".venv/bin/python -m unittest discover -s test -p test_db_integration.py -v",
     "db:docs": ".venv/bin/python -m db docs",
+    "db:ingest": ".venv/bin/python -m db ingest",
     "mcp": "node mcp/server.ts",
     "mcp:smoke": "node mcp/smoke.ts"
   },

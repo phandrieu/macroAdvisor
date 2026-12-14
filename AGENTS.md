@@ -46,7 +46,8 @@ Un changement sans documentation n'est pas terminé. Mettez à jour les document
 |---|---|
 | le schéma (nouvelle migration) | `COMMENT ON` sur **chaque** table, colonne, vue et fonction ajoutée (le test `test_every_column_is_documented` échoue sinon), puis `npm run db:docs` pour régénérer [docs/database/schema.md](docs/database/schema.md) (la CI échoue s'il est périmé), puis [docs/database/architecture.md](docs/database/architecture.md) si la structure change |
 | le chargement du classeur ou de la note (`db/load.py`, `db/mappings.py`) | [docs/database/loading.md](docs/database/loading.md) (correspondance feuille → table, règles de conversion) |
-| les règles point-in-time, l'ingestion de données | [docs/database/point-in-time.md](docs/database/point-in-time.md) |
+| les règles point-in-time | [docs/database/point-in-time.md](docs/database/point-in-time.md) |
+| l'ingestion (`db/ingest/`), une route, une source, une clé d'API | [docs/database/ingestion.md](docs/database/ingestion.md) et `.env.example` |
 | le serveur MCP, les fonctions `agent.*`, les droits du rôle agent | [docs/agents.md](docs/agents.md) |
 | une commande, un script npm, une variable d'environnement | [README.md](README.md) et `.env.example` |
 | ces consignes de travail | ce fichier |

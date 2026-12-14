@@ -1,0 +1,250 @@
+// Outils de lecture de la base, partagés par le serveur MCP (mcp/server.ts) et le chat (server/chat.ts).
+//
+// Chaque outil : un nom, une description pour le modèle, un schéma zod des arguments et un handler.
+// Toutes les requêtes passent par readOnly() : transaction READ ONLY, rôle macro_agent_ro, 5 s au plus.
+
+import pg from 'pg';
+import { z } from 'zod';
+import { guardSql } from './sql-guard.ts';
+
+export const DEFAULT_URL = 'postgresql://macro:macro_dev@127.0.0.1:5433/macroadvisor';
+export const MAX_ROWS = 500;
+export const MAX_TEXT = 60_000;
+
+// Les dates restent des chaînes ISO, les numeric gardent leur précision.
+pg.types.setTypeParser(pg.types.builtins.NUMERIC, (value) => value);
+pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+
+type Row = Record<string, unknown>;
+
+export type Db = {
+  pool: pg.Pool;
+  readOnly: <T>(work: (client: pg.PoolClient) => Promise<T>) => Promise<T>;
+  callJson: (sql: string, params: unknown[]) => Promise<unknown>;
+};
+
+export function createDb(applicationName: string, connectionString = process.env.AGENT_DATABASE_URL ?? process.env.DATABASE_URL ?? DEFAULT_URL): Db {
+  const pool = new pg.Pool({ connectionString, max: 4, idleTimeoutMillis: 30_000, application_name: applicationName });
+
+  async function readOnly<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN READ ONLY');
+      await client.query("SET LOCAL statement_timeout = '5s'");
+      await client.query('SET LOCAL ROLE macro_agent_ro');
+      const result = await work(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function callJson(sql: string, params: unknown[]): Promise<unknown> {
+    return readOnly(async (client) => (await client.query<{ result: unknown }>(sql, params)).rows[0]?.result);
+  }
+
+  return { pool, readOnly, callJson };
+}
+
+/**
+ * Sérialise une réponse en JSON valide de MAX_TEXT caractères au plus.
+ * Si c'est trop long, le plus grand tableau (rows, results…) est coupé de moitié jusqu'à ce que ça tienne,
+ * et `truncated` dit ce qui a été retiré. Le JSON reste toujours lisible par le client.
+ */
+export function fitPayload(payload: unknown, maxText = MAX_TEXT): string {
+  let text = JSON.stringify(payload, null, 1);
+  if (text.length <= maxText) return text;
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    return JSON.stringify({ status: 'too_large', message: `Réponse de ${text.length} caractères : affinez la requête.` });
+  }
+  const copy: Record<string, unknown> = structuredClone(payload as Record<string, unknown>);
+  const totals: Record<string, number> = {};
+  while (text.length > maxText) {
+    const [field, list] = Object.entries(copy)
+      .filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]) && entry[1].length > 1)
+      .sort((a, b) => JSON.stringify(b[1]).length - JSON.stringify(a[1]).length)[0] ?? [];
+    if (!field || !list) {
+      return JSON.stringify({ status: 'too_large', message: `Réponse de ${text.length} caractères : affinez la requête.` });
+    }
+    totals[field] ??= list.length;
+    copy[field] = list.slice(0, Math.ceil(list.length / 2));
+    copy.truncated = Object.fromEntries(Object.entries(totals).map(([name, total]) => [
+      name, { kept: (copy[name] as unknown[]).length, total, advice: 'Réponse coupée : réduisez la période ou le nombre de lignes.' },
+    ]));
+    text = JSON.stringify(copy, null, 1);
+  }
+  return text;
+}
+
+const seriesRef = z.string().min(1).describe('Code court (D-0001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, PAYEMS, DGS10…).');
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format AAAA-MM-JJ');
+
+export type ToolDef = {
+  name: string;
+  title: string;
+  description: string;
+  input: z.ZodRawShape;
+  run: (db: Db, args: any) => Promise<unknown>;
+};
+
+export const INSTRUCTIONS = [
+  'Base PostgreSQL du Rate Strategist : catalogue de 22 séries macro et de taux, revue quantitative, valeurs point-in-time récupérées des API publiques.',
+  'Commencez par `overview`, puis `search` ou `list_series`, puis `describe_series`.',
+  'Les valeurs se lisent avec `get_observations` à une date `as_of` : seule l’information disponible à cette date est renvoyée.',
+  'Chaque réponse porte `status` et `warnings`. Si status ≠ ok ou si une donnée manque, dites-le et abstenez-vous plutôt que d’estimer.',
+  'Certaines séries sont alimentées par un substitut (warnings, describe_series.source) : ne le présentez jamais comme la série du catalogue.',
+  'Rappelez l’unité, le type de valeur (quote_type), la date de disponibilité et la source de chaque chiffre cité.',
+  'Les régimes et réactions de marché sont des hypothèses rapportées, pas des relations causales validées.',
+].join('\n');
+
+export const TOOLS: ToolDef[] = [
+  {
+    name: 'overview',
+    title: 'Vue d’ensemble',
+    description: 'Contenu de la base, mode d’emploi, volumes, erreurs certaines de la revue, questions ouvertes, résultats envisagés. À appeler en premier.',
+    input: {},
+    run: (db) => db.callJson('SELECT agent.overview() AS result', []),
+  },
+  {
+    name: 'search',
+    title: 'Recherche plein texte',
+    description: 'Cherche dans les séries, constats (F…), anciennes critiques (Q…), recommandations (RR…), données supplémentaires (AD…), revue par série, réactions de marché citées et note de revue. Français, accents ignorés, syntaxe web ("expression exacte", OR, -exclu).',
+    input: { query: z.string().min(2), limit: z.number().int().min(1).max(100).default(20) },
+    run: (db, { query, limit }: { query: string; limit: number }) => db.readOnly(async (client) => {
+      const { rows } = await client.query('SELECT * FROM agent.search($1, $2)', [query, limit ?? 20]);
+      return { status: rows.length ? 'ok' : 'no_data', results: rows };
+    }),
+  },
+  {
+    name: 'list_series',
+    title: 'Lister les séries',
+    description: 'Liste filtrable des séries (une ligne par série) : unité, fréquence, révisions, droits d’usage, nombre de vintages stockés, avertissements.',
+    input: {
+      geo_zone: z.enum(['US', 'EZ', 'DE', 'IT', 'GLOBAL']).optional(),
+      regime: z.enum(['inflation', 'croissance', 'credibilite_monetaire', 'credibilite_fiscale', 'liquidite_systeme', 'risk_on_risk_off', 'tous_benchmark']).optional(),
+      priority: z.enum(['tres_eleve', 'eleve', 'moyen', 'a_scorer', 'non_score']).optional(),
+      with_values_only: z.boolean().default(false).describe('Seulement les séries qui ont des valeurs stockées.'),
+    },
+    run: (db, a: { geo_zone?: string; regime?: string; priority?: string; with_values_only?: boolean }) => db.readOnly(async (client) => {
+      const { rows } = await client.query<Row>(
+        `SELECT * FROM agent.series
+         WHERE ($1::text IS NULL OR geo_zone = $1)
+           AND ($2::text IS NULL OR $2 = ANY (regimes))
+           AND ($3::text IS NULL OR priority::text = $3)
+           AND (NOT $4 OR vintage_count > 0)
+         ORDER BY code`,
+        [a.geo_zone ?? null, a.regime ?? null, a.priority ?? null, a.with_values_only ?? false],
+      );
+      return { status: rows.length ? 'ok' : 'no_data', count: rows.length, series: rows };
+    }),
+  },
+  {
+    name: 'describe_series',
+    title: 'Fiche série',
+    description: 'Fiche complète : définition, unité, calendrier, politique de révision, fournisseur et droits, codes officiels, liens, séries liées, cellules à vérifier, constats de revue, résultats envisagés, route d’ingestion (direct ou substitut) et valeurs stockées.',
+    input: { series: seriesRef },
+    run: (db, { series }: { series: string }) => db.callJson('SELECT agent.describe_series($1) AS result', [series]),
+  },
+  {
+    name: 'get_observations',
+    title: 'Valeurs point-in-time',
+    description: 'Valeurs d’une série telles qu’elles étaient connues à `as_of` (dernier vintage publié avant ou à cette date), les plus récentes d’abord. Sans `as_of`, renvoie l’état actuel. status = no_data si rien n’était connu. Pour une série quotidienne, préciser start/end ou un petit limit.',
+    input: {
+      series: seriesRef,
+      as_of: z.string().datetime({ offset: true }).optional().describe('Instant de décision, ISO 8601 avec fuseau (2026-11-07T00:00:00Z).'),
+      start: isoDate.optional().describe('Première période de référence.'),
+      end: isoDate.optional().describe('Dernière période de référence.'),
+      limit: z.number().int().min(1).max(5000).default(100),
+    },
+    run: (db, a: { series: string; as_of?: string; start?: string; end?: string; limit?: number }) =>
+      db.callJson('SELECT agent.get_observations($1, coalesce($2::timestamptz, now()), $3::date, $4::date, $5) AS result',
+        [a.series, a.as_of ?? null, a.start ?? null, a.end ?? null, a.limit ?? 100]),
+  },
+  {
+    name: 'get_revisions',
+    title: 'Historique des révisions',
+    description: 'Toutes les publications successives d’une même période de référence (première estimation, révisions, republications), avec leur date de disponibilité.',
+    input: { series: seriesRef, period: isoDate.describe('Début de la période (premier jour du mois pour une série mensuelle).') },
+    run: (db, { series, period }: { series: string; period: string }) =>
+      db.callJson('SELECT agent.get_revisions($1, $2::date) AS result', [series, period]),
+  },
+  {
+    name: 'get_surprises',
+    title: 'Surprises vs consensus',
+    description: 'Surprise S = A − C⁻ : première publication moins dernier consensus relevé avant la publication.',
+    input: { series: seriesRef, start: isoDate.optional(), end: isoDate.optional() },
+    run: (db, a: { series: string; start?: string; end?: string }) =>
+      db.callJson('SELECT agent.get_surprises($1, $2::date, $3::date) AS result', [a.series, a.start ?? null, a.end ?? null]),
+  },
+  {
+    name: 'get_review_item',
+    title: 'Élément de revue',
+    description: 'Ouvre un élément de la revue quantitative par identifiant : constat F001…F032, ancienne critique Q001…Q050, recommandation RR001…RR144, donnée supplémentaire AD01…AD30, preuve SYST-…, protocole V01…, document SRC01….',
+    input: { id: z.string().min(2).max(40) },
+    run: (db, { id }: { id: string }) => db.callJson('SELECT agent.review_item($1) AS result', [id]),
+  },
+  {
+    name: 'describe_schema',
+    title: 'Structure de la base',
+    description: 'Tables, colonnes, types et commentaires. Filtrer par schéma (ref, catalog, obs, quant, review, agent) et/ou table. À utiliser avant `run_sql`.',
+    input: {
+      schema: z.enum(['ref', 'catalog', 'obs', 'quant', 'review', 'agent']).optional(),
+      table: z.string().max(63).optional(),
+    },
+    run: (db, { schema, table }: { schema?: string; table?: string }) => db.readOnly(async (client) => {
+      const { rows } = await client.query<Row>(
+        `SELECT schema_name, table_name, table_comment,
+                json_agg(json_build_object('column', column_name, 'type', udt_name, 'comment', column_comment)) AS columns
+         FROM agent.schema_guide
+         WHERE ($1::text IS NULL OR schema_name = $1) AND ($2::text IS NULL OR table_name = $2)
+         GROUP BY schema_name, table_name, table_comment
+         ORDER BY schema_name, table_name`,
+        [schema ?? null, table ?? null],
+      );
+      if (!schema && !table) {
+        return { status: 'ok', tables: rows.map(({ schema_name, table_name, table_comment }) => ({ schema_name, table_name, table_comment })) };
+      }
+      return { status: rows.length ? 'ok' : 'not_found', tables: rows };
+    }),
+  },
+  {
+    name: 'run_sql',
+    title: 'Requête SQL en lecture',
+    description: `Exécute une requête de lecture (SELECT/WITH) sous le rôle lecture seule, 5 s au plus, ${MAX_ROWS} lignes au plus. Préférer les outils dédiés ; pour les valeurs, utiliser obs.observations_as_of(series_id, as_of) afin de rester point-in-time.`,
+    input: { sql: z.string().min(1) },
+    run: async (db, { sql }: { sql: string }) => {
+      const guard = guardSql(sql);
+      if (!guard.ok) return { status: 'rejected', reason: guard.reason };
+      return db.readOnly(async (client) => {
+        const result = await client.query<Row>(`SELECT * FROM (${guard.sql}) AS q LIMIT ${MAX_ROWS + 1}`);
+        return {
+          status: result.rows.length ? 'ok' : 'no_data',
+          columns: result.fields.map((f) => f.name),
+          row_count: Math.min(result.rows.length, MAX_ROWS),
+          truncated: result.rows.length > MAX_ROWS,
+          rows: result.rows.slice(0, MAX_ROWS),
+        };
+      });
+    },
+  },
+];
+
+/** Exécute un outil et renvoie toujours du JSON valide (réponse, ou erreur sans valeur inventée). */
+export async function runTool(db: Db, name: string, args: unknown): Promise<{ text: string; isError: boolean }> {
+  const def = TOOLS.find((t) => t.name === name);
+  if (!def) return { text: JSON.stringify({ status: 'error', message: `Outil inconnu : ${name}` }), isError: true };
+  const parsed = z.object(def.input).safeParse(args ?? {});
+  if (!parsed.success) {
+    return { text: JSON.stringify({ status: 'error', message: 'Arguments invalides', issues: parsed.error.issues }), isError: true };
+  }
+  try {
+    return { text: fitPayload(await def.run(db, parsed.data)), isError: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { text: JSON.stringify({ status: 'error', message, advice: "Ne pas inventer de valeur : signaler l'erreur ou reformuler." }), isError: true };
+  }
+}

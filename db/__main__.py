@@ -7,6 +7,8 @@
     python3 -m db agent-user             crée ou met à jour le login lecture seule des agents
     python3 -m db status                 migrations appliquées et volumes
     python3 -m db docs                   régénère docs/database/schema.md
+    python3 -m db ingest [--series D-0001,D-0154] [--force] [--every HEURES]
+                                         récupère les valeurs depuis les API (FRED, Eurostat, BCE…)
 """
 
 import argparse
@@ -91,6 +93,23 @@ def cmd_docs(_args):
         print(f"Écrit : {generate(conn)}")
 
 
+def cmd_ingest(args):
+    """Ingestion des API. --every : boucle (service de production), sinon une seule passe."""
+    import time
+
+    from . import ingest
+
+    load_dotenv()
+    codes = [c.strip() for c in args.series.split(",")] if args.series else None
+    while True:
+        with connect(autocommit=True) as conn:
+            errors = ingest.run(conn, codes=codes, force=args.force)
+        if not args.every:
+            sys.exit(1 if errors else 0)
+        print(f"Prochaine passe dans {args.every} h.", flush=True)
+        time.sleep(args.every * 3600)
+
+
 def main(argv=None):
     from .load import DEFAULT_DOCX, DEFAULT_XLSX
 
@@ -102,6 +121,11 @@ def main(argv=None):
         p.add_argument("--xlsx", default=DEFAULT_XLSX)
         p.add_argument("--docx", default=DEFAULT_DOCX)
         p.set_defaults(func=func)
+    p = sub.add_parser("ingest", help="récupère les valeurs depuis les API publiques")
+    p.add_argument("--series", help="codes séparés par des virgules (défaut : toutes les routes)")
+    p.add_argument("--force", action="store_true", help="ignore min_interval_hours")
+    p.add_argument("--every", type=float, help="relance toutes les N heures (service)")
+    p.set_defaults(func=cmd_ingest)
     args = parser.parse_args(argv)
     args.func(args)
 

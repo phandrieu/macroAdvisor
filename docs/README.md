@@ -8,6 +8,8 @@
 | [database/architecture.md](database/architecture.md) | développeurs, analystes | Schémas, diagramme d'ensemble, choix de conception |
 | [database/schema.md](database/schema.md) | développeurs, agents | Référence complète générée depuis la base |
 | [database/loading.md](database/loading.md) | développeurs | Classeur et note → tables |
+| [database/ingestion.md](database/ingestion.md) | développeurs | Récupération des valeurs depuis les API publiques |
 | [database/point-in-time.md](database/point-in-time.md) | analystes, modélisation | Vintages, règles anti-fuite, ingestion |
 | [agents.md](agents.md) | utilisateurs d'agents | Serveur MCP, outils, interface SQL, sécurité |
+| [../data/sources/README.md](../data/sources/README.md) | développeurs, analystes | Routes d'accès API testées des 22 séries |
 | [../data/research/README.md](../data/research/README.md) | tout le monde | Dictionnaire des CSV de recherche du kit |

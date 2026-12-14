@@ -2,7 +2,7 @@
 
 Un agent (Claude Code, Claude Desktop ou tout client MCP) lit la base par deux passerelles :
 
-1. **Le serveur MCP `macroadvisor-db`** ([`mcp/server.ts`](../mcp/server.ts)). C'est la voie recommandée : des outils typés, des réponses JSON et des garde-fous.
+1. **Le serveur MCP `macroadvisor-db`** ([`mcp/server.ts`](../mcp/server.ts)). C'est la voie recommandée : des outils typés, des réponses JSON et des garde-fous. Les outils sont définis une seule fois dans [`mcp/tools.ts`](../mcp/tools.ts), partagés avec le chat de l'application.
 2. **SQL direct** sous le login lecture seule `macro_agent`, par le schéma `agent` (fonctions et vues documentées), pour les clients qui ne parlent pas MCP.
 
 Les deux voies n'ont que des droits de lecture.
@@ -46,8 +46,8 @@ Node 24 ou plus récent est nécessaire : le serveur est en TypeScript, exécut�
 | `overview` | Contenu de la base, mode d'emploi, volumes, erreurs certaines de la revue, questions ouvertes. **À appeler en premier.** | aucun |
 | `search` | Recherche plein texte en français (accents ignorés) dans les séries, constats, recommandations, revue et note. Syntaxe web : `"expression"`, `OR`, `-exclu`. Si la recherche en ET ne trouve rien, elle repasse en OU (`match_mode`). | `query`, `limit` |
 | `list_series` | Liste filtrable des séries avec unité, fréquence, révisions, droits, nombre de vintages et avertissements | `geo_zone`, `regime`, `priority`, `with_values_only` |
-| `describe_series` | Fiche complète d'une série : définition, unité, calendrier, révisions, fournisseur et droits, codes, liens, séries liées, cellules à vérifier, constats, résultats envisagés | `series` (code `D-0001`, identifiant ou code officiel) |
-| `get_observations` | Valeurs **point-in-time** connues à `as_of`. `status = no_data` si rien n'était connu | `series`, `as_of` (ISO 8601 avec fuseau), `start`, `end`, `limit` |
+| `describe_series` | Fiche complète d'une série : définition, unité, calendrier, révisions, fournisseur et droits, codes, liens, séries liées, cellules à vérifier, constats, résultats envisagés, route d'ingestion (`source` : direct ou substitut) et valeurs stockées | `series` (code `D-0001`, identifiant ou code officiel) |
+| `get_observations` | Valeurs **point-in-time** connues à `as_of`. `status = no_data` si rien n'était connu | `series`, `as_of` (ISO 8601 avec fuseau), `start`, `end`, `limit` (100 par défaut) |
 | `get_revisions` | Toutes les publications d'une période de référence | `series`, `period` |
 | `get_surprises` | Surprise S = A − C⁻ (première publication moins dernier consensus avant publication) | `series`, `start`, `end` |
 | `get_review_item` | Un élément de revue : F001…, Q001…, RR001…, AD01…, SYST-…, V01…, document | `id` |
@@ -59,7 +59,7 @@ Node 24 ou plus récent est nécessaire : le serveur est en TypeScript, exécut�
 - **Ressources** `macroadvisor://series/{code}` : une fiche série JSON par série du catalogue, listables par le client.
 - **Prompt** `analyse_point_in_time` : cadre une question sur une série en respectant la disponibilité de l'information (quelle date de décision, quel vintage, quelle unité).
 
-Chaque réponse est un JSON. Les fonctions renvoient un `status` (`ok`, `not_found`, `no_data`) et, si besoin, des `warnings` calculés par `agent.series_warnings` : droit de stockage ou d'usage par une IA restreint, aucun accès aux valeurs, prix de settlement non exécutable, valeur issue d'un modèle ou d'un nowcast, série révisée (utiliser `as_of`), série non scorée, cellules « À vérifier ». L'agent doit les relayer à l'utilisateur.
+Chaque réponse est un JSON. Les fonctions renvoient un `status` (`ok`, `not_found`, `no_data`) et, si besoin, des `warnings` calculés par `agent.series_warnings` : droit de stockage ou d'usage par une IA restreint, aucun accès aux valeurs, prix de settlement non exécutable, valeur issue d'un modèle ou d'un nowcast, série révisée (utiliser `as_of`), série non scorée, cellules « À vérifier », valeurs issues d'un substitut, unité stockée différente de celle du catalogue, licence du fournisseur interrogé, dernière ingestion en erreur. L'agent doit les relayer à l'utilisateur.
 
 ## Interface SQL (schéma `agent`)
 
@@ -91,13 +91,13 @@ Plusieurs couches indépendantes :
 
 1. **Rôle** `macro_agent_ro` (NOLOGIN) : uniquement `USAGE` et `SELECT` sur les schémas `ref`, `catalog`, `obs`, `quant`, `review` et `agent` (privilèges par défaut compris pour les futures tables), et `EXECUTE` sur les fonctions `obs.*` et `agent.*`. Aucun droit d'écriture. Le test `test_agent_role_cannot_write` le vérifie.
 2. **Login** `macro_agent` (créé par `npm run db:agent-user`) : membre de ce rôle, avec `default_transaction_read_only = on`, `statement_timeout = 5s` et `idle_in_transaction_session_timeout = 30s`.
-3. **Serveur MCP** : chaque appel s'exécute dans `BEGIN READ ONLY`, avec `SET LOCAL statement_timeout = '5s'` et `SET LOCAL ROLE macro_agent_ro`, puis `ROLLBACK`. Les sorties sont limitées à 500 lignes et 60 000 caractères.
+3. **Serveur MCP** : chaque appel s'exécute dans `BEGIN READ ONLY`, avec `SET LOCAL statement_timeout = '5s'` et `SET LOCAL ROLE macro_agent_ro`. Les sorties sont limitées à 500 lignes et 60 000 caractères. Au-delà, le plus grand tableau de la réponse est coupé par lignes entières, et `truncated` indique ce qui reste. Le JSON reste toujours valide (`mcp/tools.test.ts`).
 4. **Garde SQL** ([`mcp/sql-guard.ts`](../mcp/sql-guard.ts), testée par `mcp/sql-guard.test.ts`) : `run_sql` n'accepte qu'une seule instruction de lecture. Elle refuse `;`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `FOR UPDATE` et `FOR SHARE`, `EXPLAIN ANALYZE` et les fonctions dangereuses (lecture de fichiers, objets larges, `dblink`, `pg_sleep`, `set_config`, arrêt de sessions, rechargement de configuration). La garde est une protection supplémentaire. La vraie barrière reste le rôle en lecture seule.
 
 Les droits d'usage des fournisseurs s'appliquent aussi aux agents. Une série dont le fournisseur n'autorise pas clairement l'usage par une IA (`ai_use_allowed` différent de `oui`) porte un avertissement, et ses valeurs ne doivent pas être transmises à un modèle externe.
 
 ## Faire évoluer l'interface
 
-- Nouvel outil MCP : l'ajouter dans `mcp/server.ts`, de préférence comme une fonction `agent.*` (nouvelle migration, avec `COMMENT ON` et `GRANT EXECUTE ... TO macro_agent_ro` explicite). Ajouter un test d'intégration et un appel dans `mcp/smoke.ts`, puis mettre à jour ce document.
+- Nouvel outil : l'ajouter dans `mcp/tools.ts` (il sert alors au serveur MCP et au chat), de préférence comme une fonction `agent.*` (nouvelle migration, avec `COMMENT ON` et `GRANT EXECUTE ... TO macro_agent_ro` explicite). Ajouter un test d'intégration et un appel dans `mcp/smoke.ts`, puis mettre à jour ce document.
 - Une fonction `agent.*` renvoie toujours un JSON avec `status`. Elle ne lève pas d'erreur pour une référence inconnue.
 - Voir [AGENTS.md](../AGENTS.md) pour les tests et la documentation obligatoires.

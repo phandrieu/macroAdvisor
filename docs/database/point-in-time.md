@@ -17,6 +17,7 @@ obs.observation   les valeurs de cette publication : period_start (période de r
 
 - `available_at` est l'instant à partir duquel la valeur était **connue** : l'heure officielle de publication, ou l'heure de récupération si elle est plus tardive. Ce n'est ni la période de référence ni la date de chargement.
 - Une révision crée un **nouveau vintage**. Aucune valeur n'est jamais réécrite.
+- Un vintage ne contient que les valeurs qu'il publie ou révise. `obs.observations_as_of` reconstitue l'état complet connu à n'importe quelle date.
 - Une valeur manquante est une ligne avec `value IS NULL` et un `missing_reason` obligatoire (contrainte `CHECK`). On distingue ainsi « pas publié » de « pas récupéré ».
 - Un trigger vérifie que la série d'une observation est celle de son vintage.
 - Un index unique empêche deux valeurs pour la même clé (vintage, période, horodatage, contrat) dans une publication.
@@ -45,15 +46,17 @@ FROM obs.observations_as_of(
 ORDER BY period_start DESC;
 ```
 
-Variation dans un même vintage :
+Variation dans un même vintage (P1 des NFP de novembre 2026). Un vintage ne stocke que les valeurs nouvelles ou révisées : l'état complet à la date de publication se lit avec `observations_as_of`.
 
 ```sql
-SELECT v.vintage_id, v.available_at,
-       cur.value - prev.value AS delta
-FROM obs.vintage v
-JOIN obs.observation cur  ON cur.vintage_id = v.vintage_id AND cur.period_start = date '2026-09-01'
-JOIN obs.observation prev ON prev.vintage_id = v.vintage_id AND prev.period_start = date '2026-08-01'
-WHERE v.series_id = $1;
+WITH s AS (SELECT series_id FROM catalog.series WHERE code = 'D-0154'),
+     v AS (SELECT min(v.available_at) AS published          -- première publication de novembre
+           FROM obs.vintage v JOIN obs.observation o USING (vintage_id), s
+           WHERE v.series_id = s.series_id AND o.period_start = date '2026-11-01')
+SELECT max(value) FILTER (WHERE period_start = date '2026-11-01')
+     - max(value) FILTER (WHERE period_start = date '2026-10-01') AS p1_change,   -- −6 milliers
+     (SELECT published FROM v) AS published
+FROM s, v, obs.observations_as_of(s.series_id, v.published);
 ```
 
 Toutes les publications d'une période : `SELECT agent.get_revisions('US-BLS-NFP-P1', '2026-09-01');`
@@ -62,7 +65,7 @@ Ces comportements sont couverts par `test/test_db_integration.py` (`PointInTimeT
 
 ## Contrat d'ingestion
 
-Les tables `obs.*` sont vides : le classeur décrit les séries mais ne contient pas leurs valeurs. Tout script d'ingestion à venir doit respecter ce contrat.
+Le classeur décrit les séries mais ne contient pas leurs valeurs : elles viennent des API publiques par `python -m db ingest` ([ingestion.md](ingestion.md)), qui respecte ce contrat. Toute nouvelle source doit le respecter aussi.
 
 1. **Vérifier les droits** avant de stocker. Il faut `ref.supplier.storage_allowed` égal à `oui` (ou `partiel`, avec une justification dans `note`). Sinon, ne rien stocker en base et ne garder que la référence (`source_url`). Pour un usage par un agent ou un modèle, il faut aussi `ai_use_allowed`.
 2. Enregistrer la charge brute dans `obs.raw_payload` (`sha256` unique : une charge déjà vue n'est pas réinsérée), avec `storage_allowed` recopié.

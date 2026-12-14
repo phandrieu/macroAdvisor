@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Db } from '../mcp/tools.ts';
-import { CLAUDE_TOOLS, createChatServer, MODEL, toClaudeHistory, type StreamTurn } from './chat.ts';
+import { CLAUDE_TOOLS, createChatServer, MODEL, screenContext, toClaudeHistory, type StreamTurn } from './chat.ts';
 import { testAccounts } from './testing.ts';
 
 // Un compte réel dans un fichier temporaire ; `auth` est son cookie de session.
@@ -69,6 +69,74 @@ test('régime : session exigée, as_of validé, résultat de agent.get_regime re
   } finally {
     regimeServer.close();
   }
+});
+
+test('back-test : session exigée, paramètres validés, agent.get_backtest et agent.get_backtest_point appelés tels quels', async () => {
+  assert.equal((await fetch(`${base}/api/chat/backtest`)).status, 401);
+  const seen: unknown[][] = [];
+  const backtestDb = {
+    callJson: async (sql: string, params: unknown[]) => { seen.push([sql, params]); return { status: 'ok', points: Array.from({ length: 400 }, (_, i) => ({ i, pad: 'x'.repeat(200) })) }; },
+    readOnly: async () => ({}), pool: {},
+  } as unknown as Db;
+  const backtestServer = createChatServer({ streamTurn: scripted, db: backtestDb, accounts: accounts.store });
+  await new Promise<void>((resolve) => backtestServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${(backtestServer.address() as AddressInfo).port}/api/chat/backtest`;
+    const get = (query: string) => fetch(`${url}${query}`, { headers: { cookie: auth } });
+    assert.equal((await get('?from=2020')).status, 400);
+    assert.equal((await get('?zone=FR')).status, 400);
+    assert.equal((await get('/point')).status, 400);
+    assert.equal((await get('/point?as_of=juin')).status, 400);
+    assert.equal(seen.length, 0);
+    const res = await get('?from=2020-01-01&to=2022-12-31&zone=us');
+    assert.equal(res.status, 200);
+    assert.equal(((await res.json()) as { points: unknown[] }).points.length, 400);   // résultat complet, non coupé
+    assert.match(String(seen[0][0]), /agent\.get_backtest\(/);
+    assert.deepEqual(seen[0][1], ['2020-01-01', '2022-12-31', 'US']);
+    await get('');
+    assert.deepEqual(seen[1][1], [null, null, 'ALL']);
+    assert.equal((await get('/point?as_of=2022-06-30')).status, 200);
+    assert.match(String(seen[2][0]), /agent\.get_backtest_point/);
+    assert.deepEqual(seen[2][1], ['2022-06-30']);
+  } finally {
+    backtestServer.close();
+  }
+});
+
+test('le tour est enregistré dans le fil du compte, avec le contexte d’écran transmis à Claude', async () => {
+  const res = await fetch(`${base}/api/chat`, {
+    method: 'POST',
+    headers: { cookie: auth, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      threadId: 'thread-backtest-1', origin: 'backtest',
+      context: [{ description: 'Vue', value: 'Back-test, région US, 2020-01 → 2022-12' }, { bad: true }],
+      messages: [{ role: 'user', content: 'La stratégie a-t-elle marché ici ?' }],
+    }),
+  });
+  await res.text();
+  const system = calls.at(-1)!.system as Anthropic.Beta.BetaTextBlockParam[];
+  assert.match(system[1].text, /Date du jour : 2026-12-14\.\nÉcran ouvert.*\n- Vue : Back-test, région US/s);
+  assert.ok(system[0].cache_control, 'la partie fixe du prompt reste en cache');
+
+  const list = await (await fetch(`${base}/api/chat/threads`, { headers: { cookie: auth } })).json() as { threads: { id: string; title: string; origin: string; turns: number }[] };
+  const summary = list.threads.find((t) => t.id === 'thread-backtest-1');
+  assert.deepEqual(summary && { title: summary.title, origin: summary.origin, turns: summary.turns }, { title: 'La stratégie a-t-elle marché ici ?', origin: 'backtest', turns: 1 });
+  const thread = await (await fetch(`${base}/api/chat/threads/thread-backtest-1`, { headers: { cookie: auth } })).json() as { turns: { prompt: string; answer: string; tools: string[]; error: string | null; context?: string }[] };
+  assert.equal(thread.turns[0].prompt, 'La stratégie a-t-elle marché ici ?');
+  assert.equal(thread.turns[0].answer, 'root = Card([t])\nt = TextContent("22 séries")');
+  assert.deepEqual(thread.turns[0].tools, ['overview']);
+  assert.equal(thread.turns[0].error, null);
+  assert.match(thread.turns[0].context ?? '', /Back-test/);
+
+  // Sans identifiant de fil valide, rien n'est enregistré.
+  await (await fetch(`${base}/api/chat`, { method: 'POST', headers: { cookie: auth }, body: JSON.stringify({ threadId: 't1', messages: [{ role: 'user', content: 'x' }] }) })).text();
+  const unchanged = await (await fetch(`${base}/api/chat/threads`, { headers: { cookie: auth } })).json() as { threads: { id: string }[] };
+  assert.ok(!unchanged.threads.some((t) => t.id === 't1'));
+});
+
+test('modifier ou supprimer un fil depuis une autre origine est refusé', async () => {
+  const res = await fetch(`${base}/api/chat/threads/thread-backtest-1`, { method: 'DELETE', headers: { cookie: auth, origin: 'https://ailleurs.example' } });
+  assert.equal(res.status, 403);
 });
 
 test('corps invalide : 400 sans appeler Claude', async () => {
@@ -153,4 +221,12 @@ test('historique : texte seul, rôles alternés, commence par l’utilisateur', 
     { role: 'assistant', content: 'root = Card([])' },
     { role: 'user', content: 'c' },
   ]);
+});
+
+test('contexte d’écran : liste AG-UI de { description, value }, tronquée ; tout autre format est ignoré', () => {
+  assert.equal(screenContext(undefined), null);
+  assert.equal(screenContext('Back-test'), null);
+  assert.equal(screenContext([]), null);
+  assert.equal(screenContext([{ description: 'Vue', value: 'Macro  regime\n2026-06-17' }]), '- Vue : Macro regime 2026-06-17');
+  assert.ok((screenContext(Array.from({ length: 9 }, () => ({ description: 'd', value: 'v'.repeat(900) }))) ?? '').length <= 1_000);
 });

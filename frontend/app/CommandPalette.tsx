@@ -1,26 +1,34 @@
 // Palette ⌘K (Ctrl+K hors Mac) : chercher une série et l'ajouter au Desk (Entrée : courbe, Maj+Entrée : chiffre clé),
-// lancer une commande (vues, widgets, explication du régime macro par l'agent), ou poser une question libre à l'agent
-// (« Ask the desk »), depuis n'importe quelle vue.
+// lancer une commande (vues, widgets, volet agent, régime ou back-test expliqués par l'agent), ou poser une question
+// libre à l'agent (« Ask the agent », dans le volet de droite), depuis n'importe quelle vue. Sur la vue Assistant,
+// qui a sa propre saisie, les commandes du volet agent et la question libre sont masquées.
 // Liste au format combobox + listbox : les flèches déplacent la sélection, le focus reste dans le champ.
 // La recherche elle-même est dans palette.ts (module pur, testé).
 
-import { ArrowRight, ChartSpline, Compass, CornerDownLeft, Gauge, LayoutGrid, LogOut, RotateCcw, Rss, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ChartSpline, Compass, CornerDownLeft, Gauge, History, LayoutGrid, LogOut, PanelRight, RotateCcw, Rss, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useAuth, useCatalog } from '../dashboard/api.ts';
 import { frequencyName, zoneCode } from '../dashboard/format.ts';
 import { showNewWidget, useDesk, useUi } from '../dashboard/store.ts';
-import { Kbd, ProxyTag, SMALL_ICON } from '../dashboard/ui.tsx';
+import { Kbd, MOD_KEY, ProxyTag, SMALL_ICON } from '../dashboard/ui.tsx';
+import { askAgent, useAgent } from '../agent/store.ts';
+import { assessPrompt } from '../backtest/model.ts';
 import { hashOf, type Route } from './route.ts';
 import { buildPalette, flatten, step, type Command, type PaletteItem } from './palette.ts';
 import { explainPrompt } from '../regime/model.ts';
 
-type CommandId = 'go-desk' | 'go-regime' | 'go-assistant' | 'ask-regime' | 'add-chart' | 'add-stat' | 'add-feed' | 'add-regime' | 'add-agent' | 'invite' | 'reset' | 'sign-out';
+type CommandId =
+  | 'go-desk' | 'go-regime' | 'go-backtest' | 'go-assistant' | 'toggle-agent' | 'ask-regime' | 'ask-backtest'
+  | 'add-chart' | 'add-stat' | 'add-feed' | 'add-regime' | 'add-agent' | 'invite' | 'reset' | 'sign-out';
 
 const COMMANDS: (Command & { id: CommandId; icon: LucideIcon })[] = [
   { id: 'go-desk', title: 'Go to the Desk', hint: 'View', keywords: 'dashboard home grid widgets', icon: LayoutGrid },
   { id: 'go-regime', title: 'Open the macro regime', hint: 'View', keywords: 'engine quadrant regime fixed income views segments rules signals', icon: Compass },
+  { id: 'go-backtest', title: 'Open the back-test', hint: 'View', keywords: 'engine strategy history performance basis points captured hit rate replay', icon: History },
   { id: 'go-assistant', title: 'Open the Assistant', hint: 'View', keywords: 'chat claude conversation', icon: Sparkles },
+  { id: 'toggle-agent', title: 'Show or hide the agent panel', hint: `${MOD_KEY}J`, keywords: 'claude chat side panel conversations threads history', icon: PanelRight },
   { id: 'ask-regime', title: 'Ask Claude to explain the regime', hint: 'Agent', keywords: 'engine macro regime why explain quadrant views get_regime', icon: Sparkles },
+  { id: 'ask-backtest', title: 'Ask Claude to assess the back-test', hint: 'Agent', keywords: 'engine strategy history performance get_backtest', icon: Sparkles },
   { id: 'add-chart', title: 'Add a chart…', hint: 'Widget', keywords: 'new plot line curve series', icon: ChartSpline },
   { id: 'add-stat', title: 'Add a key figure…', hint: 'Widget', keywords: 'new stat number kpi tile', icon: Gauge },
   { id: 'add-feed', title: 'Add the release feed', hint: 'Widget', keywords: 'new latest releases vintages publications', icon: Rss },
@@ -33,7 +41,6 @@ const COMMANDS: (Command & { id: CommandId; icon: LucideIcon })[] = [
 const ICONS = new Map(COMMANDS.map((c) => [c.id, c.icon]));
 
 const FULL = 'The desk is full (24 widgets). Remove one, then try again.';
-const shortTitle = (question: string) => (question.length > 60 ? `${question.slice(0, 59)}…` : question);
 const optionId = (index: number) => `palette-option-${index}`;
 const groupId = (label: string) => `palette-group-${label.toLowerCase().replace(/\s+/g, '-')}`;
 
@@ -60,8 +67,12 @@ export function CommandPalette({ route }: { route: Route }) {
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  const commands = useMemo(() => COMMANDS.filter((c) => !(c.id === 'go-desk' && route === 'desk') && !(c.id === 'go-regime' && route === 'regime') && !(c.id === 'go-assistant' && route === 'assistant')), [route]);
-  const groups = useMemo(() => buildPalette(query, series, commands), [query, series, commands]);
+  const panel = route !== 'assistant'; // le volet agent n'existe pas sur la vue Assistant
+  const commands = useMemo(() => COMMANDS.filter((c) => {
+    if (c.id === `go-${route}`) return false;
+    return panel || !['toggle-agent', 'ask-regime', 'ask-backtest'].includes(c.id);
+  }), [route, panel]);
+  const groups = useMemo(() => buildPalette(query, series, commands, 8, panel), [query, series, commands, panel]);
   const items = useMemo(() => flatten(groups), [groups]);
   const index = items.length ? Math.min(active, items.length - 1) : -1;
 
@@ -73,17 +84,20 @@ export function CommandPalette({ route }: { route: Route }) {
   const added = (id: string | null) => (id === null ? setNotice(FULL) : close());
 
   function run(item: PaletteItem, alternate: boolean) {
-    if (item.type === 'ask') return added(showNewWidget('agent', { title: shortTitle(item.query), prompt: item.query, ask: true }));
+    if (item.type === 'ask') return (close(), askAgent(item.query));
     if (item.type === 'series') return added(showNewWidget(alternate ? 'stat' : 'chart', { series: [item.series.code] }));
     switch (item.command.id as CommandId) {
       case 'go-desk': close(); location.hash = hashOf('desk'); return;
       case 'go-regime': close(); location.hash = hashOf('regime'); return;
+      case 'go-backtest': close(); location.hash = hashOf('backtest'); return;
       case 'go-assistant': close(); location.hash = hashOf('assistant'); return;
+      case 'toggle-agent': close(); useAgent.getState().toggle(); return;
       case 'add-chart': openUi({ palette: false, picker: 'chart' }); return;
       case 'add-stat': openUi({ palette: false, picker: 'stat' }); return;
       case 'add-feed': return added(showNewWidget('feed'));
       case 'add-regime': return added(showNewWidget('regime'));
-      case 'ask-regime': return added(showNewWidget('agent', { title: 'Regime brief', prompt: explainPrompt(), ask: true }));
+      case 'ask-regime': close(); askAgent(explainPrompt()); return;
+      case 'ask-backtest': close(); askAgent(assessPrompt()); return;
       case 'add-agent': return added(showNewWidget('agent'));
       case 'invite': openUi({ palette: false, invite: true }); return;
       case 'reset': useDesk.getState().reset(); close(); location.hash = hashOf('desk'); return;
@@ -121,7 +135,7 @@ export function CommandPalette({ route }: { route: Route }) {
               value={query}
               onChange={(e) => (setQuery(e.target.value), setActive(0), setNotice(''))}
               onKeyDown={onKey}
-              placeholder="Search a series, run a command, or ask the desk…"
+              placeholder={panel ? 'Search a series, run a command, or ask the agent…' : 'Search a series or run a command…'}
               role="combobox"
               aria-expanded="true"
               aria-controls="palette-list"
@@ -138,7 +152,7 @@ export function CommandPalette({ route }: { route: Route }) {
 
           <div id="palette-list" className="palette-list" role="listbox" aria-label="Results">
             {items.length === 0 && (
-              <p className="palette-empty">Nothing matches “{query}”. Type a few more characters to ask the desk instead.</p>
+              <p className="palette-empty">Nothing matches “{query}”.{panel ? ' Type a few more characters to ask the agent instead.' : ''}</p>
             )}
             {groups.map((group) => (
               <div key={group.label} role="group" aria-labelledby={groupId(group.label)}>
@@ -180,8 +194,8 @@ function Row({ item, id, selected, onHover, onRun }: { item: PaletteItem; id: st
       <div {...common}>
         <span className="palette-icon accent"><Sparkles {...SMALL_ICON} /></span>
         <span className="palette-text">
-          <span className="palette-title">Ask the desk: “{item.query}”</span>
-          <span className="palette-sub">Adds an agent to the Desk and sends the question</span>
+          <span className="palette-title">Ask the agent: “{item.query}”</span>
+          <span className="palette-sub">Opens a new conversation in the agent panel, saved to your account</span>
         </span>
         <span className="palette-hint">{selected ? <Kbd><CornerDownLeft size={11} strokeWidth={2} /></Kbd> : <ArrowRight {...SMALL_ICON} />}</span>
       </div>

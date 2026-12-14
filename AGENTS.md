@@ -53,8 +53,8 @@ Un changement sans documentation n'est pas terminé. Mettez à jour les document
 | les règles point-in-time | [docs/database/point-in-time.md](docs/database/point-in-time.md) |
 | l'ingestion (`db/ingest/`), une route, une source, une clé d'API | [docs/database/ingestion.md](docs/database/ingestion.md) et `.env.example` |
 | le serveur MCP, les fonctions `agent.*`, les droits du rôle agent | [docs/agents.md](docs/agents.md) |
-| le moteur de régime (`engine/`, `engine/rules.toml`, `frontend/regime/`), une entrée publique, un seuil | [docs/engine.md](docs/engine.md) ; tout changement de règle passe `python -m engine check` et `test/test_engine.py` |
-| le chat (`server/chat.ts`, `frontend/assistant/`), le modèle, le prompt système | [docs/chatbot.md](docs/chatbot.md) |
+| le moteur de régime (`engine/`, `engine/rules.toml`, `frontend/regime/`), une entrée publique, un seuil, le back-test (`engine/backtest.py`, `frontend/backtest/`) | [docs/engine.md](docs/engine.md) ; tout changement de règle passe `python -m engine check` et `test/test_engine.py` |
+| le chat (`server/chat.ts`, `frontend/assistant/`), le modèle, le prompt système, le volet agent et les fils de conversation (`frontend/agent/`, `server/threads.ts`) | [docs/chatbot.md](docs/chatbot.md) |
 | les comptes, les invitations, la session (`server/auth.ts`, `server/auth-cli.ts`, `frontend/app/Auth.tsx`) | [docs/auth.md](docs/auth.md) |
 | le Desk (`server/dashboard.ts`, `frontend/dashboard/`), ses widgets, le flux live | [docs/dashboard.md](docs/dashboard.md) |
 | les couleurs, polices ou composants visuels | [docs/design.md](docs/design.md) |

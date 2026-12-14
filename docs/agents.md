@@ -52,6 +52,7 @@ Node 24 ou plus récent est nécessaire : le serveur est en TypeScript, exécut�
 | `get_surprises` | Surprise S = A − C⁻ (première publication moins dernier consensus avant publication) | `series`, `start`, `end` |
 | `get_review_item` | Un élément de revue : F001…, Q001…, RR001…, AD01…, SYST-…, V01…, document | `id` |
 | `get_regime` | Dernier régime calculé par le moteur ([engine.md](engine.md)) à `as_of` ou avant : étiquette par zone, dimensions et momentum, signaux (valeur, unité, source, disponibilité), règles appliquées ou indéterminées, vue de −4 à +4 par segment, avertissements, comparaison avec les vues de référence du même jour. `status = no_data` sans calcul. L'agent explique le résultat et donne les arguments contraires, sans modifier un score | `as_of`, `detail` (`summary` par défaut, `full`) |
+| `get_backtest` | Back-test du moteur ([engine.md](engine.md#back-test)) : les règles rejouées à chaque fin de mois, point-in-time, et les points de base que leurs vues auraient captés le mois suivant. Sur une fenêtre et une région : totaux, statistiques par segment, par quadrant, épisodes de régime, attribution par règle, comparaison avec une vue constante +4, méthode et limites. Avec `month` : une fin de mois en détail (régime complet et issue de chaque vue). L'agent n'en modifie aucun chiffre et ne le présente pas comme une performance d'investissement | `from`, `to`, `zone` (`ALL` par défaut, `US`, `EZ`), `month`, `detail` (`summary` par défaut, `months`, `full`) |
 | `describe_schema` | Tables, colonnes, types et commentaires. À consulter avant `run_sql` | `schema` (dont `engine`), `table` |
 | `run_sql` | Requête de lecture libre (SELECT, WITH, VALUES, TABLE, EXPLAIN) | `sql` |
 
@@ -76,6 +77,8 @@ Chaque réponse est un JSON. Les fonctions renvoient un `status` (`ok`, `not_fou
 | `agent.review_item(text)` | Élément de revue |
 | `agent.series_warnings(series_id)` | Avertissements d'une série |
 | `agent.get_regime(as_of)` | Dernier régime calculé à `as_of` ou avant (JSON complet) |
+| `agent.get_backtest(from, to, zone)` | Dernier back-test sur une fenêtre et une région (`ALL`, `US`, `EZ`) |
+| `agent.get_backtest_point(as_of)` | Une fin de mois du dernier back-test : résultat complet du moteur et issue des vues |
 | `engine.input_as_of(code, as_of)` | Valeurs d'une entrée publique du moteur connues à `as_of` |
 | `agent.series` (vue) | Une ligne par série, colonnes à plat |
 | `agent.schema_guide` (vue) | Tables et colonnes de tous les schémas, avec leurs commentaires |

@@ -1,7 +1,7 @@
 // Tests des outils partagés (sans base) : sérialisation bornée et validation des arguments.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitPayload, runTool, summarizeRegime, TOOLS, type Db } from './tools.ts';
+import { fitPayload, runTool, summarizeBacktest, summarizeRegime, TOOLS, type Db } from './tools.ts';
 
 const neverCalled = {} as Db;
 
@@ -56,6 +56,38 @@ test('get_regime lit agent.get_regime et résume sans perdre scores, abstentions
   const full = JSON.parse((await runTool(db, 'get_regime', { detail: 'full' })).text);
   assert.deepEqual(full.rules[0].conditions, [{ big: true }]);
   assert.deepEqual(summarizeRegime({ status: 'no_data' }), { status: 'no_data' });
+});
+
+test('get_backtest lit agent.get_backtest (fenêtre, région) ou agent.get_backtest_point (un mois), et résume sans perdre les chiffres', async () => {
+  const stored = {
+    status: 'ok', window: { from: '2020-01-31', to: '2020-03-31', zone: 'US', months: 3 },
+    totals: { pnl_bp: 12.5, hit_rate: 0.6 }, warnings: ['3 mois sur 3 utilisent des valeurs reconstituées après coup (pas captées en direct).'],
+    segments: [{ segment: 'us_duration', pnl_bp: 12.5, hits: 2, active_months: 2 }],
+    rules: [{ rule: 'C5-correlation-us', months_fired: 2, months_applied: 2, pnl_bp: 10 }, { rule: 'R-jamais', months_fired: 0, months_applied: 0, pnl_bp: null }],
+    points: [
+      { as_of: '2020-01-31', zones: { US: { quadrant: 'Goldilocks' } }, segments: [{ segment: 'us_duration', score: 2 }], pnl_bp: 5, cum_pnl_bp: 5 },
+      { as_of: '2020-02-29', zones: { US: { quadrant: null } }, segments: [{ segment: 'us_duration', score: -1 }], pnl_bp: 7.5, cum_pnl_bp: 12.5 },
+    ],
+  };
+  const calls: unknown[][] = [];
+  const db = { callJson: async (sql: string, params: unknown[]) => { calls.push([sql, params]); return stored; } } as unknown as Db;
+  const short = JSON.parse((await runTool(db, 'get_backtest', { from: '2020-01-01', to: '2020-03-31', zone: 'US' })).text);
+  assert.match(String(calls[0][0]), /agent\.get_backtest\(/);
+  assert.deepEqual(calls[0][1], ['2020-01-01', '2020-03-31', 'US']);
+  assert.equal(short.totals.pnl_bp, 12.5);
+  assert.deepEqual(short.warnings, stored.warnings);
+  assert.equal(short.points, undefined);
+  assert.equal(short.months_omitted, 2);
+  assert.deepEqual(short.rules.map((r: { rule: string }) => r.rule), ['C5-correlation-us']);
+  assert.deepEqual(short.rules_never_fired, ['R-jamais']);
+  const months = JSON.parse((await runTool(db, 'get_backtest', { detail: 'months' })).text);
+  assert.deepEqual(calls[1][1], [null, null, 'ALL']);
+  assert.deepEqual(months.months[1], { as_of: '2020-02-29', quadrants: { US: 'Indéterminé' }, views: { us_duration: -1 }, pnl_bp: 7.5, cum_pnl_bp: 12.5 });
+  await runTool(db, 'get_backtest', { month: '2022-06-30' });
+  assert.match(String(calls[2][0]), /agent\.get_backtest_point/);
+  assert.deepEqual(calls[2][1], ['2022-06-30']);
+  assert.equal((await runTool(db, 'get_backtest', { zone: 'FR' })).isError, true);
+  assert.deepEqual(summarizeBacktest({ status: 'no_data' }), { status: 'no_data' });
 });
 
 test('chaque outil a un nom unique et une description', () => {

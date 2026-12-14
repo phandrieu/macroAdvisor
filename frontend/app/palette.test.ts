@@ -25,16 +25,17 @@ test('sans saisie : les commandes puis quelques séries, pas de question', () =>
 
 test('saisie : tous les mots doivent correspondre, la question à l’agent reste en dernier', () => {
   const bund = buildPalette('bund', series, commands);
-  assert.deepEqual(bund.map((g) => g.label), ['Series', 'Ask the desk']);
+  assert.deepEqual(bund.map((g) => g.label), ['Series', 'Ask the agent']);
   assert.deepEqual(bund[0].items.map((i) => i.id), ['series:D-0234', 'series:D-0381']);
   assert.deepEqual(buildPalette('depot ez', series, commands)[0].items.map((i) => i.id), ['series:D-0263']);
   assert.deepEqual(buildPalette('add chart', series, commands)[0].items.map((i) => i.id), ['cmd:chart']);
 });
 
-test('question libre : seule l’entrée « Ask the desk » reste, avec la saisie exacte', () => {
+test('question libre : seule l’entrée « Ask the agent » reste, avec la saisie exacte', () => {
   const groups = buildPalette('  What moved the curve today?  ', series, commands);
   assert.deepEqual(flatten(groups), [{ type: 'ask', id: 'ask', query: 'What moved the curve today?' }]);
   assert.deepEqual(buildPalette('x', [], []), []);
+  assert.deepEqual(buildPalette('What moved the curve today?', series, commands, 8, false), [], 'vue Assistant : pas de question libre');
 });
 
 test('step : la sélection boucle dans les deux sens', () => {

@@ -206,17 +206,28 @@
   .ticker-pause:hover { color: var(--text); background: var(--hover); }
 }
 
+/* ---------- Volet agent (frontend/agent/) : colonne de la coque, bouton du rail, attente du chargement ---------- */
+
+.shell.with-agent { grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--agent-w, 420px); }
+.rail-item[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.agent-placeholder { display: grid; align-content: start; gap: 12px; height: 100dvh; padding: 16px 14px; border-left: 1px solid var(--rule); background: var(--chrome); }
+@media (max-width: 1180px) {
+  .shell.with-agent { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .agent-placeholder { display: none; }
+}
+
 /* ---------- Mobile : le rail devient une barre en haut ---------- */
 
 @media (max-width: 760px) {
   :root { --bar-h: 48px; }
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell, .shell.with-agent { grid-template-columns: minmax(0, 1fr); }
   .rail { flex-direction: row; gap: 6px; width: 100%; height: var(--bar-h); padding: 0 8px; border-right: 0; border-bottom: 1px solid var(--rule); }
   .rail-group { flex-direction: row; }
   .rail-end { margin: 0 0 0 auto; }
   .rail-item { width: 44px; height: 44px; }
   .rail-item[aria-current="page"]::before { left: 10px; right: 10px; top: auto; bottom: -2px; width: auto; height: 2px; border-radius: 2px 2px 0 0; }
   .rail-tip { display: none; }
+  .rail-optional { display: none; } /* invitations : dans la palette ⌘K, la barre n'a pas la place */
   .rail-pop { top: calc(100% + 6px); bottom: auto; left: auto; right: 0; }
   .ticker-live time { display: none; }
   .palette { margin-top: 12px; }
@@ -226,4 +237,9 @@
   .curve-mark { display: none; }
   .invite-list li { grid-template-columns: 64px minmax(0, 1fr) auto; }
   .invite-list li .link { grid-column: 3; }
+}
+@media (max-width: 420px) {
+  .rail { gap: 2px; padding: 0 4px; }
+  .rail-brand { display: none; } /* même destination que le lien Desk */
+  .rail-group { gap: 0; }
 }

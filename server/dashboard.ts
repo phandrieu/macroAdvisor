@@ -121,6 +121,7 @@ export type Versions = Record<string, string>;
 
 /** Clé du régime macro dans les versions : nombre de calculs et dernier calcul stocké par le moteur (engine.regime_run). */
 export const REGIME_KEY = 'regime';
+export const BACKTEST_KEY = 'backtest';
 
 export async function readVersions(db: Db): Promise<Versions> {
   return db.readOnly(async (client) => {
@@ -136,6 +137,12 @@ export async function readVersions(db: Db): Promise<Versions> {
     if (engine?.ready) {
       const { rows: [run] } = await client.query<{ n: string; last_run: string | null }>('SELECT count(*) AS n, max(run_id) AS last_run FROM engine.regime_run');
       if (run?.last_run) versions[REGIME_KEY] = `${run.n}:${run.last_run}`;
+    }
+    // Le back-test change quand le moteur en stocke un nouveau (migration 0012).
+    const { rows: [backtest] } = await client.query<{ ready: boolean }>(`SELECT to_regclass('engine.backtest_run') IS NOT NULL AS ready`);
+    if (backtest?.ready) {
+      const { rows: [run] } = await client.query<{ n: string; last_run: string | null }>('SELECT count(*) AS n, max(backtest_id) AS last_run FROM engine.backtest_run');
+      if (run?.last_run) versions[BACKTEST_KEY] = `${run.n}:${run.last_run}`;
     }
     return versions;
   });

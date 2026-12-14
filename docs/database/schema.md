@@ -74,6 +74,9 @@ Légende des colonnes : **PK** clé primaire, **FK** clé étrangère, **NN** no
   - [`agent.schema_guide`](#agentschema_guide) (vue)
   - [`agent.series`](#agentseries) (vue)
 - [`engine` — Moteur de régime](#schéma-engine)
+  - [`engine.backtest_outcome`](#enginebacktest_outcome)
+  - [`engine.backtest_point`](#enginebacktest_point)
+  - [`engine.backtest_run`](#enginebacktest_run)
   - [`engine.input_observation`](#engineinput_observation)
   - [`engine.input_series`](#engineinput_series)
   - [`engine.reference_view`](#enginereference_view)
@@ -2173,6 +2176,40 @@ Moteur de régime macro : entrées publiques hors catalogue, régimes calculés,
 
 ```mermaid
 erDiagram
+  engine_backtest_outcome {
+    bigint backtest_id PK, FK
+    date as_of PK, FK
+    text segment PK
+    text zone
+    text label
+    smallint score
+    text status
+    text market
+    smallint direction
+    numeric level
+    numeric next_level
+    numeric move_bp
+    numeric pnl_bp
+    jsonb applied
+  }
+  engine_backtest_point {
+    bigint backtest_id PK, FK
+    date as_of PK
+    text label_us
+    text label_ez
+    jsonb summary
+    jsonb result
+  }
+  engine_backtest_run {
+    bigint backtest_id PK
+    timestamp_with_time_zone computed_at
+    text rules_version
+    text code_version
+    text step
+    date first_as_of
+    date last_as_of
+    jsonb method
+  }
   engine_input_observation {
     text input_code PK, FK
     date period_start PK
@@ -2231,7 +2268,79 @@ erDiagram
   ref_geo_zone ||--o{ engine_input_series : "zone"
   engine_input_series ||--o{ engine_input_observation : "input_code"
   engine_regime_run ||--o{ engine_regime_segment : "run_id"
+  engine_backtest_run ||--o{ engine_backtest_point : "backtest_id"
+  engine_backtest_point ||--o{ engine_backtest_outcome : "as_of, backtest_id"
 ```
+
+### `engine.backtest_outcome`
+
+Vue d'un segment évalué à une date du back-test et ce qu'elle aurait capté jusqu'à la date suivante. Ni portage, ni roulement, ni coûts.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `backtest_id` | `bigint` | PK FK NN | Back-test concerné. |
+| `as_of` | `date` | PK FK NN | Date de la vue. |
+| `segment` | `text` | PK NN | Segment évalué (us_duration, us_curve, eu_duration, eu_curve, eu_periphery). |
+| `zone` | `text` | NN | Zone du segment. |
+| `label` | `text` | NN | Libellé du segment. |
+| `score` | `smallint` |  | Vue de −4 à +4 à cette date ; NULL si le moteur s'abstient. |
+| `status` | `text` | NN | ok, partial (une règle indéterminée) ou abstain. |
+| `market` | `text` | NN | Proxy de marché de l'issue (ex. UST 10y yield, BTP–Bund 10y spread). |
+| `direction` | `smallint` | NN | Sens : −1 si la vue gagne quand le proxy baisse (duration, spread), +1 s'il monte (pentification). |
+| `level` | `numeric` |  | Niveau du proxy à la date de la vue (en %, ou en pb pour un spread), valeur connue aujourd'hui. |
+| `next_level` | `numeric` |  | Niveau du proxy à la date suivante de la grille ; NULL pour la dernière date. |
+| `move_bp` | `numeric` |  | Variation du proxy jusqu'à la date suivante, en points de base. |
+| `pnl_bp` | `numeric` |  | Points de base captés : score / 4 × sens × variation. NULL si pas de vue ou pas encore d'issue. |
+| `applied` | `jsonb` | NN défaut `'[]'::jsonb` | Règles retenues pour la vue et leur effet ([{rule, score}]), pour attribuer les points de base captés. |
+
+Contraintes et index :
+
+- `CHECK ((direction = ANY (ARRAY['-1'::integer, 1])))`
+- `CHECK (((score >= '-4'::integer) AND (score <= 4)))`
+- `CHECK ((status = ANY (ARRAY['ok'::text, 'partial'::text, 'abstain'::text])))`
+- `CHECK (((pnl_bp IS NULL) OR ((score IS NOT NULL) AND (move_bp IS NOT NULL))))`
+- `FOREIGN KEY (backtest_id, as_of) REFERENCES engine.backtest_point(backtest_id, as_of) ON DELETE CASCADE`
+- `PRIMARY KEY (backtest_id, as_of, segment)`
+
+### `engine.backtest_point`
+
+Régime calculé à une date de la grille d'un back-test, avec la seule information disponible ce jour-là.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `backtest_id` | `bigint` | PK FK NN | Back-test concerné. |
+| `as_of` | `date` | PK NN | Date de décision (fin de mois) ; le calcul lit l'état connu à 23:59:59 UTC ce jour-là. |
+| `label_us` | `text` |  | Étiquette composite des États-Unis à cette date. |
+| `label_ez` | `text` |  | Étiquette composite de la zone euro à cette date. |
+| `summary` | `jsonb` | NN | Résumé : quadrant, tags, états et tendances de croissance et d'inflation par zone, règles déclenchées, nombre d'avertissements, présence de valeurs reconstituées. |
+| `result` | `jsonb` | NN | Résultat complet du moteur à cette date, au même format que engine.regime_run.result. |
+
+Contraintes et index :
+
+- `FOREIGN KEY (backtest_id) REFERENCES engine.backtest_run(backtest_id) ON DELETE CASCADE`
+- `PRIMARY KEY (backtest_id, as_of)`
+
+### `engine.backtest_run`
+
+Un back-test du moteur : le régime recalculé point-in-time à chaque date de la grille, avec les mêmes règles.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `backtest_id` | `bigint` | PK NN | Identifiant du back-test. |
+| `computed_at` | `timestamp with time zone` | NN défaut `now()` | Instant du calcul. |
+| `rules_version` | `text` | NN | Version de engine/rules.toml utilisée pour toutes les dates. |
+| `code_version` | `text` |  | Commit git du code, s'il est connu. |
+| `step` | `text` | NN défaut `'month'::text` | Pas de la grille : month (dernier jour du mois, 23:59:59 UTC). |
+| `first_as_of` | `date` | NN | Première date de la grille. |
+| `last_as_of` | `date` | NN | Dernière date de la grille (sans issue mesurable : le mois suivant n'est pas fini). |
+| `method` | `jsonb` | NN | Méthode : proxys de marché par segment (séries, unité, sens), règle de position, zones de chaque règle, mises en garde. |
+
+Contraintes et index :
+
+- `CHECK ((step = 'month'::text))`
+- `CHECK ((last_as_of >= first_as_of))`
+- `PRIMARY KEY (backtest_id)`
+- `CREATE INDEX backtest_run_computed_idx ON engine.backtest_run USING btree (computed_at DESC)`
 
 ### `engine.input_observation`
 
@@ -2389,6 +2498,8 @@ Vue. Vue de référence face au dernier calcul du moteur au même jour : différ
 | --- | --- | --- |
 | `agent.describe_series(p_ref text)` | `jsonb` | Fiche complète d'une série en JSON : catalogue, révisions, fournisseur et droits, codes, liens, relations, cellules à vérifier, constats de revue, résultats liés, route d'ingestion et valeurs stockées. |
 | `agent.describe_series_catalog(p_ref text)` | `jsonb` | Partie catalogue et revue de la fiche série (appelée par agent.describe_series). |
+| `agent.get_backtest(p_from date, p_to date, p_zone text)` | `jsonb` | Dernier back-test du moteur sur une fenêtre (dates incluses) et une région (ALL, US ou EZ) : points de base captés et taux de réussite par segment, par quadrant et par règle, épisodes de régime, détail mois par mois, méthode et mises en garde. |
+| `agent.get_backtest_point(p_as_of date)` | `jsonb` | Régime du dernier back-test à la fin de mois p_as_of (ou la précédente) : résultat complet du moteur à cette date et issue de chaque vue sur le mois suivant. |
 | `agent.get_observations(p_ref text, p_as_of timestamp with time zone, p_start date, p_end date, p_limit integer)` | `jsonb` | Valeurs point-in-time d'une série (les plus récentes d'abord), avec unité, quote_type, vintage et avertissements. status = no_data si rien n'était connu à as_of. |
 | `agent.get_regime(p_as_of timestamp with time zone)` | `jsonb` | Dernier régime calculé à p_as_of ou avant : étiquette par zone, dimensions, signaux, règles et vues par segment, avertissements, comparaison avec les vues de référence du même jour. |
 | `agent.get_revisions(p_ref text, p_period date)` | `jsonb` | Toutes les publications successives d'une même période (première estimation, révisions, republications). |

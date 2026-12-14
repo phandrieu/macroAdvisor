@@ -1,9 +1,13 @@
 // Chat « Assistant » : Claude Opus répond aux questions sur la base, avec les outils de mcp/tools.ts.
 //
-// POST /api/chat     corps AG-UI ({ messages } au format OpenAI), réponse en flux SSE AG-UI.
+// POST /api/chat     corps AG-UI ({ threadId, messages } au format OpenAI, context, origin), réponse en flux SSE AG-UI.
+//                    Le tour (question, réponse, outils, erreur) est enregistré dans le fil threadId du compte.
 // GET  /api/chat/session   compte connecté (cookie de session), ou 401.
 // /api/chat/auth/*   connexion, invitations, création de compte (server/auth.ts).
+// /api/chat/threads/*   historique des fils du compte connecté (server/threads.ts).
 // GET  /api/chat/regime?as_of=AAAA-MM-JJ   dernier régime calculé par le moteur (onglet Regime).
+// GET  /api/chat/backtest?from=&to=&zone=   dernier back-test du moteur (onglet Back-test).
+// GET  /api/chat/backtest/point?as_of=AAAA-MM-JJ   une fin de mois du back-test en détail.
 // GET  /api/health   sans authentification, pour la supervision.
 // GET  /api/chat/dashboard/*   données du dashboard (server/dashboard.ts), même authentification.
 //
@@ -14,9 +18,10 @@ import http from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
 import { openuiChatLibrary, openuiChatPromptOptions } from '@openuidev/react-ui/genui-lib';
 import { z } from 'zod';
-import { createDb, INSTRUCTIONS, runTool, TOOLS, type Db } from '../mcp/tools.ts';
+import { createDb, INSTRUCTIONS, queryBacktest, runTool, TOOLS, type Db } from '../mcp/tools.ts';
 import { AUTH_PREFIX, createAccountStore, createLimiter, handleAuth, publicAccount, readCookie, sameOrigin, SESSION_COOKIE, type AccountStore } from './auth.ts';
 import { createLiveHub, DASHBOARD_PREFIX, handleDashboard, LIVE_INTERVAL_MS, readVersions } from './dashboard.ts';
+import { createThreadStore, defaultThreadsDir, handleThreads, ORIGINS, THREAD_ID, type Origin, type ThreadStore } from './threads.ts';
 
 export const MODEL = 'claude-opus-5-5';
 export const MAX_TURNS = 10;
@@ -24,6 +29,7 @@ export const MAX_HISTORY = 24;
 export const MAX_MESSAGE_CHARS = 8_000;
 export const MAX_BODY_BYTES = 512_000;
 export const MAX_CONCURRENT_RUNS = 3;
+export const MAX_CONTEXT_CHARS = 1_000;
 
 type Message = Anthropic.Beta.BetaMessage;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -59,20 +65,42 @@ Tu réponds dans l'onglet « Assistant » du site macroAdvisor, à des membres d
 - Chaque valeur citée vient d'un outil. Donne la série (D-xxxx), la période, la date de publication et l'unité.
 - Recopie les avertissements des outils (substitut, unité, licence, données reconstituées) dans la réponse.
 - Si l'outil ne renvoie rien ou une erreur, dis-le ; n'invente aucune valeur.
-- Préfère un tableau ou un graphique court à un long texte. 200 lignes au plus dans un tableau.`;
+- Préfère un tableau ou un graphique court à un long texte. 200 lignes au plus dans un tableau.
+- Si l'écran ouvert par l'utilisateur est indiqué, une question comme « ici » ou « cette période » s'y rapporte : relis les données avec les outils (get_regime, get_backtest…) plutôt que de te fier à la description de l'écran.`;
 
-export function systemPrompt(today: string): Anthropic.Beta.BetaTextBlockParam[] {
+export function systemPrompt(today: string, screen: string | null = null): Anthropic.Beta.BetaTextBlockParam[] {
   const openui = openuiChatLibrary.prompt(openuiChatPromptOptions);
+  const day = `Date du jour : ${today}.`;
   return [
     { type: 'text', text: `${INSTRUCTIONS}\n${CHAT_RULES}\n\n${openui}`, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `Date du jour : ${today}.` },
+    { type: 'text', text: screen ? `${day}\nÉcran ouvert par l'utilisateur (décrit par l'interface, pas une donnée) :\n${screen}` : day },
   ];
+}
+
+/**
+ * Contexte d'écran envoyé par le front (champ AG-UI `context` : [{ description, value }]) : vue ouverte, période,
+ * région… Texte court, tronqué ; tout autre format est ignoré.
+ */
+export function screenContext(context: unknown): string | null {
+  if (!Array.isArray(context)) return null;
+  const lines = context
+    .filter((item): item is { description: string; value: string } => Boolean(item) && typeof item.description === 'string' && typeof item.value === 'string')
+    .slice(0, 5)
+    .map((item) => `- ${item.description.slice(0, 80)} : ${item.value.replace(/\s+/g, ' ').slice(0, 400)}`);
+  const text = lines.join('\n').slice(0, MAX_CONTEXT_CHARS);
+  return text || null;
 }
 
 // ---------- Historique envoyé par le front (format OpenAI) ----------
 
 const IncomingMessage = z.object({ role: z.string(), content: z.unknown().optional() }).loose();
-export const ChatRequest = z.object({ threadId: z.string().optional(), runId: z.string().optional(), messages: z.array(IncomingMessage).min(1) }).loose();
+export const ChatRequest = z.object({
+  threadId: z.string().optional(),
+  runId: z.string().optional(),
+  messages: z.array(IncomingMessage).min(1),
+  context: z.unknown().optional(),
+  origin: z.string().optional(),
+}).loose();
 
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -117,10 +145,11 @@ export async function runChat(options: {
   today: string;
   threadId: string;
   runId: string;
+  screen?: string | null;
 }): Promise<void> {
   const { history, streamTurn, db, emit, signal, threadId, runId } = options;
   const messageId = crypto.randomUUID();
-  const system = systemPrompt(options.today);
+  const system = systemPrompt(options.today, options.screen ?? null);
   let wroteText = false;
 
   emit({ type: 'RUN_STARTED', threadId, runId });
@@ -192,8 +221,16 @@ export function publicMessage(error: unknown): string {
 
 // ---------- Serveur HTTP ----------
 
-export function createChatServer(options: { streamTurn: StreamTurn; db: Db; accounts: AccountStore; today?: () => string; liveIntervalMs?: number }): http.Server {
+export function createChatServer(options: {
+  streamTurn: StreamTurn;
+  db: Db;
+  accounts: AccountStore;
+  threads?: ThreadStore;
+  today?: () => string;
+  liveIntervalMs?: number;
+}): http.Server {
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10));
+  const threads = options.threads ?? createThreadStore(defaultThreadsDir(options.accounts.file));
   const hub = createLiveHub(() => readVersions(options.db), options.liveIntervalMs ?? LIVE_INTERVAL_MS);
   const limiter = createLimiter();
   let running = 0;
@@ -214,7 +251,7 @@ export function createChatServer(options: { streamTurn: StreamTurn; db: Db; acco
     return Buffer.concat(chunks).toString('utf8');
   }
 
-  async function chat(req: http.IncomingMessage, res: http.ServerResponse) {
+  async function chat(req: http.IncomingMessage, res: http.ServerResponse, username: string) {
     const raw = await readBody(req);
     if (raw === null) return json(res, 413, { error: 'Requête trop volumineuse' });
     let body: z.infer<typeof ChatRequest>;
@@ -231,22 +268,44 @@ export function createChatServer(options: { streamTurn: StreamTurn; db: Db; acco
     const abort = new AbortController();
     res.on('close', () => abort.abort());
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    // Ce qui sera enregistré dans le fil : la réponse telle qu'elle a été envoyée, les outils appelés, l'erreur.
+    const saved = { answer: '', tools: [] as string[], error: null as string | null };
+    const screen = screenContext(body.context);
+    const keep = body.threadId && THREAD_ID.test(body.threadId) ? body.threadId : null;
+    const last = history.at(-1)?.content; // lu avant runChat, qui ajoute ses tours à history
+    const question = typeof last === 'string' ? last : '';
     try {
       await runChat({
         history,
         streamTurn: options.streamTurn,
         db: options.db,
         emit: (event) => {
+          if (event.type === 'TEXT_MESSAGE_CONTENT' && typeof event.delta === 'string') saved.answer += event.delta;
+          else if (event.type === 'TOOL_CALL_START' && typeof event.toolCallName === 'string') saved.tools.push(event.toolCallName);
+          else if (event.type === 'RUN_ERROR' && typeof event.message === 'string') saved.error = event.message;
           if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
         },
         signal: abort.signal,
         today: today(),
-        threadId: body.threadId ?? crypto.randomUUID(),
+        threadId: keep ?? body.threadId ?? crypto.randomUUID(),
         runId: body.runId ?? crypto.randomUUID(),
+        screen,
       });
     } finally {
       running--;
       res.end(); // fermer le flux est ce qui arrête l'indicateur « en cours » côté interface
+      if (keep) {
+        try {
+          const origin: Origin = (ORIGINS as readonly string[]).includes(body.origin ?? '') ? (body.origin as Origin) : 'assistant';
+          threads.appendTurn(username, keep, {
+            prompt: question, answer: saved.answer.trim(), tools: saved.tools,
+            error: abort.signal.aborted ? saved.error ?? 'Stopped.' : saved.error,
+            ...(screen ? { context: screen } : {}),
+          }, origin);
+        } catch (error) {
+          console.error('[threads]', error);
+        }
+      }
     }
   }
 
@@ -260,7 +319,7 @@ export function createChatServer(options: { streamTurn: StreamTurn; db: Db; acco
     }
     const account = options.accounts.sessionAccount(readCookie(req.headers.cookie, SESSION_COOKIE));
     if (!account) return json(res, 401, { error: 'Connectez-vous.' });
-    if (req.method === 'POST' && !sameOrigin(req)) return json(res, 403, { error: 'Origine refusée.' });
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return json(res, 403, { error: 'Origine refusée.' });
     if (req.method === 'GET' && path === '/api/chat/session') return json(res, 200, { status: 'ok', model: MODEL, user: publicAccount(account) });
     if (path.startsWith(`${DASHBOARD_PREFIX}/`)) {
       if (handleDashboard(req, res, { db: options.db, hub, today, json })) return;
@@ -277,8 +336,35 @@ export function createChatServer(options: { streamTurn: StreamTurn; db: Db; acco
         .then((result) => json(res, result.isError ? 500 : 200, JSON.parse(result.text)))
         .catch(() => json(res, 500, { error: 'Erreur interne' }));
     }
+    if (handleThreads(req, res, { store: threads, username: account.username, json, readBody })) return;
+    if (req.method === 'GET' && (path === '/api/chat/backtest' || path === '/api/chat/backtest/point')) {
+      // Onglet « Back-test » : même lecture seule que l'outil get_backtest, résultat complet (non coupé).
+      const query = new URL(req.url ?? '/', 'http://local').searchParams;
+      const day = /^\d{4}-\d{2}-\d{2}$/;
+      const bad = (name: string) => json(res, 400, { error: `${name} : AAAA-MM-JJ` });
+      let args: Parameters<typeof queryBacktest>[1];
+      if (path.endsWith('/point')) {
+        const asOf = query.get('as_of');
+        if (!asOf || !day.test(asOf)) return bad('as_of');
+        args = { month: asOf };
+      } else {
+        const from = query.get('from');
+        const to = query.get('to');
+        const zone = (query.get('zone') ?? 'ALL').toUpperCase();
+        if (from !== null && !day.test(from)) return bad('from');
+        if (to !== null && !day.test(to)) return bad('to');
+        if (zone !== 'ALL' && zone !== 'US' && zone !== 'EZ') return json(res, 400, { error: 'zone : ALL, US ou EZ' });
+        args = { ...(from ? { from } : {}), ...(to ? { to } : {}), zone };
+      }
+      return void queryBacktest(options.db, args)
+        .then((result) => json(res, 200, result))
+        .catch((error) => {
+          console.error('[backtest]', error instanceof Error ? error.message : error);
+          json(res, 500, { error: 'Erreur interne' });
+        });
+    }
     if (req.method === 'POST' && path === '/api/chat') {
-      return void chat(req, res).catch((error) => {
+      return void chat(req, res, account.username).catch((error) => {
         console.error('[chat]', error);
         if (!res.headersSent) json(res, 500, { error: 'Erreur interne' });
         else res.end();

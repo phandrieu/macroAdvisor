@@ -1,6 +1,7 @@
 // Desk : en-tête (recherche ⌘K, ajout de widgets), grille en glisser-déposer où les panneaux se touchent,
 // séparés par un filet d'un pixel ; pile d'une colonne sur mobile. L'état et sa sauvegarde dans les cookies
-// de session sont dans store.ts ; le rail, le bandeau et la palette dans frontend/app/.
+// de session sont dans store.ts ; le rail, le bandeau et la palette dans frontend/app/. Le Desk déclare ses widgets
+// au volet agent (contexte d'écran, frontend/agent/store.ts).
 
 import { ChevronDown, Plus, RotateCcw, Search } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
@@ -8,7 +9,8 @@ import ReactGridLayout, { useContainerWidth, type Layout } from 'react-grid-layo
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import { useCatalog, useLive } from './api.ts';
-import { GRID_COLS, MAX_WIDGETS, SIZES, type Widget, type WidgetKind } from './layout.ts';
+import { deskSummary, GRID_COLS, MAX_WIDGETS, SIZES, type Widget, type WidgetKind } from './layout.ts';
+import { useScreenContext } from '../agent/store.ts';
 import { showNewWidget, useDesk, useUi } from './store.ts';
 import { ICON, Kbd, MOD_KEY, Skeleton, useDismiss } from './ui.tsx';
 import { ChartCard, FeedCard, Frame, KIND_ICON, StatCard, Stamp } from './widgets.tsx';
@@ -40,6 +42,7 @@ export function Desk() {
   const widgets = useDesk((s) => s.widgets);
   const { update, remove, move, reset } = useDesk.getState();
   const { width, containerRef, mounted } = useContainerWidth();
+  useScreenContext({ origin: 'desk', label: 'Rates desk', detail: deskSummary(widgets) });
 
   const layout: Layout = useMemo(
     () => widgets.map((w) => ({ i: w.id, x: w.x, y: w.y, w: w.w, h: w.h, minW: SIZES[w.kind].minW, minH: SIZES[w.kind].minH })),

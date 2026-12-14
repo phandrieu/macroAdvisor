@@ -1,7 +1,9 @@
-// Rail de navigation : marque, vues (Desk, Regime, Assistant), recherche ⌘K, invitations et compte.
-// Colonne d'icônes à gauche sur grand écran, barre horizontale en haut sur mobile ; une info-bulle nomme chaque icône.
+// Rail de navigation : marque, vues (Desk, Regime, Back-test, Assistant), volet agent ⌘J (absent sur l'Assistant),
+// recherche ⌘K, invitations et compte. Colonne d'icônes à gauche sur grand écran, barre horizontale en haut sur mobile
+// (sans le bouton d'invitation, qui reste dans la palette ⌘K) ; une info-bulle nomme chaque icône.
 
-import { Compass, LayoutGrid, LogOut, RotateCcw, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import { Compass, History, LayoutGrid, LogOut, MessageSquare, RotateCcw, Search, Sparkles, UserPlus, type LucideIcon } from 'lucide-react';
+import { useAgent } from '../agent/store.ts';
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '../dashboard/api.ts';
 import { useDesk, useUi } from '../dashboard/store.ts';
@@ -32,9 +34,9 @@ function RailLink({ href, icon: Icon, label, current }: { href: string; icon: Lu
   );
 }
 
-function RailButton({ icon: Icon, label, hint, onClick }: { icon: LucideIcon; label: string; hint?: ReactNode; onClick: () => void }) {
+function RailButton({ icon: Icon, label, hint, onClick, pressed, className }: { icon: LucideIcon; label: string; hint?: ReactNode; onClick: () => void; pressed?: boolean; className?: string }) {
   return (
-    <button type="button" className="rail-item" aria-label={label} onClick={onClick}>
+    <button type="button" className={className ? `rail-item ${className}` : 'rail-item'} aria-label={label} aria-pressed={pressed} onClick={onClick}>
       <Icon {...ICON} aria-hidden="true" />
       <Tip>{label}{hint}</Tip>
     </button>
@@ -43,6 +45,8 @@ function RailButton({ icon: Icon, label, hint, onClick }: { icon: LucideIcon; la
 
 export function Rail({ route }: { route: Route }) {
   const openUi = useUi((s) => s.open);
+  const agentOpen = useAgent((s) => s.open);
+  const toggleAgent = useAgent((s) => s.toggle);
   return (
     <nav className="rail" aria-label="Main">
       <a className="rail-brand" href={`#${hashOf('desk')}`} aria-label="macroAdvisor, go to the Desk">
@@ -51,11 +55,15 @@ export function Rail({ route }: { route: Route }) {
       <div className="rail-group">
         <RailLink href={`#${hashOf('desk')}`} icon={LayoutGrid} label="Desk" current={route === 'desk'} />
         <RailLink href={`#${hashOf('regime')}`} icon={Compass} label="Macro regime" current={route === 'regime'} />
+        <RailLink href={`#${hashOf('backtest')}`} icon={History} label="Back-test" current={route === 'backtest'} />
         <RailLink href={`#${hashOf('assistant')}`} icon={Sparkles} label="Assistant" current={route === 'assistant'} />
       </div>
       <div className="rail-group rail-end">
+        {route !== 'assistant' && (
+          <RailButton icon={MessageSquare} label="Agent panel" hint={<Kbd>{MOD_KEY}J</Kbd>} pressed={agentOpen} onClick={() => toggleAgent()} />
+        )}
         <RailButton icon={Search} label="Search and commands" hint={<Kbd>{MOD_KEY}K</Kbd>} onClick={() => openUi({ palette: true })} />
-        <RailButton icon={UserPlus} label="Invite a colleague" onClick={() => openUi({ invite: true })} />
+        <RailButton icon={UserPlus} label="Invite a colleague" className="rail-optional" onClick={() => openUi({ invite: true })} />
         <AccountMenu />
       </div>
     </nav>

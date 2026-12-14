@@ -103,6 +103,48 @@ export function summarizeRegime(result: unknown): unknown {
   return { ...r, zones, signals, rules };
 }
 
+/** Arguments du back-test : fenêtre (dates incluses), région, ou un mois en détail. */
+export type BacktestArgs = { from?: string; to?: string; zone?: 'ALL' | 'US' | 'EZ'; month?: string };
+
+/**
+ * Lit le dernier back-test du moteur : agent.get_backtest (fenêtre, région) ou, avec `month`,
+ * agent.get_backtest_point (régime complet de cette fin de mois et issue des vues). Résultat brut, non coupé :
+ * l'onglet Back-test l'affiche en entier ; l'outil le résume pour le modèle (summarizeBacktest).
+ */
+export function queryBacktest(db: Db, a: BacktestArgs): Promise<unknown> {
+  if (a.month) return db.callJson('SELECT agent.get_backtest_point($1::date) AS result', [a.month]);
+  return db.callJson('SELECT agent.get_backtest($1::date, $2::date, $3) AS result', [a.from ?? null, a.to ?? null, a.zone ?? 'ALL']);
+}
+
+/**
+ * Version du back-test pour le modèle.
+ * - summary : sans le détail mois par mois (segments, quadrants, épisodes, règles actives, méthode, mises en garde) ;
+ * - months  : ajoute une ligne compacte par mois (quadrants, vues, points de base captés, cumul) ;
+ * - full    : tout, coupé par fitPayload si besoin.
+ * Un mois en détail (month) est résumé comme un régime (summarizeRegime), avec l'issue de chaque vue.
+ */
+export function summarizeBacktest(result: unknown, detail: 'summary' | 'months' | 'full' = 'summary'): unknown {
+  if (!result || typeof result !== 'object' || (result as Row).status !== 'ok' || detail === 'full') return result;
+  const r = result as Record<string, any>;
+  if (r.source === 'backtest') return summarizeRegime(result);
+  const points: any[] = r.points ?? [];
+  const rules = (r.rules ?? []).filter((rule: any) => rule.months_fired > 0 || rule.months_applied > 0);
+  const out: Record<string, unknown> = { ...r, rules, rules_never_fired: (r.rules ?? []).filter((rule: any) => !(rule.months_fired > 0)).map((rule: any) => rule.rule) };
+  delete out.points;
+  if (detail === 'months') {
+    out.months = points.map((p) => ({
+      as_of: p.as_of,
+      quadrants: Object.fromEntries(Object.entries(p.zones ?? {}).map(([zone, z]: [string, any]) => [zone, z.quadrant ?? 'Indéterminé'])),
+      views: Object.fromEntries((p.segments ?? []).map((s: any) => [s.segment, s.score])),
+      pnl_bp: p.pnl_bp, cum_pnl_bp: p.cum_pnl_bp,
+    }));
+  } else {
+    out.months_omitted = points.length;
+    out.advice = 'detail = "months" pour une ligne par mois ; month = AAAA-MM-JJ pour le régime complet d’une fin de mois.';
+  }
+  return out;
+}
+
 const seriesRef = z.string().min(1).describe('Code court (D-0001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, PAYEMS, DGS10…).');
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format AAAA-MM-JJ');
 
@@ -123,6 +165,7 @@ export const INSTRUCTIONS = [
   'Rappelez l’unité, le type de valeur (quote_type), la date de disponibilité et la source de chaque chiffre cité.',
   'Les régimes et réactions de marché sont des hypothèses rapportées, pas des relations causales validées.',
   'Pour le régime macro (US, zone euro) et les vues par segment obligataire, appelez `get_regime` : le calcul est déterministe (engine/rules.toml). Expliquez-le à partir des règles appliquées et des signaux, avec leurs dates ; ne modifiez aucun score, ne comblez aucune abstention, et donnez aussi les arguments contraires.',
+  'Pour juger la stratégie du moteur sur le passé, appelez `get_backtest` (fenêtre, région) : régime recalculé point-in-time à chaque fin de mois et points de base captés par ses vues le mois suivant. Rappelez la méthode et les mises en garde (ni portage ni coûts, proxys de marché, règles écrites après la période) ; ce n’est ni une performance d’investissement ni un conseil.',
 ].join('\n');
 
 export const TOOLS: ToolDef[] = [
@@ -223,6 +266,19 @@ export const TOOLS: ToolDef[] = [
       const result = await db.callJson('SELECT agent.get_regime(coalesce($1::timestamptz, now())) AS result', [a.as_of ?? null]);
       return (a.detail ?? 'summary') === 'full' ? result : summarizeRegime(result);
     },
+  },
+  {
+    name: 'get_backtest',
+    title: 'Back-test du moteur de régime',
+    description: 'Dernier back-test du moteur : régime recalculé point-in-time à chaque fin de mois depuis 2016, vue de −4 à +4 par segment (duration, courbe, périphériques) et points de base captés le mois suivant (score / 4 × sens × variation du proxy, sans portage ni coûts). Par segment : mois actifs, taux de réussite, pb captés, pire repli, corrélation vue/variation, comparaison avec une vue +4 constante. Aussi : pb captés par quadrant, épisodes de régime, activité et contribution des règles, méthode et mises en garde. `month` ouvre une fin de mois en détail (signaux, règles, segments, issue). status = no_data si aucun back-test n’existe.',
+    input: {
+      from: isoDate.optional().describe('Début de la fenêtre (AAAA-MM-JJ, inclus). Défaut : début du back-test.'),
+      to: isoDate.optional().describe('Fin de la fenêtre (AAAA-MM-JJ, incluse). Défaut : dernière fin de mois calculée.'),
+      zone: z.enum(['ALL', 'US', 'EZ']).default('ALL').describe('Région : ALL, US ou EZ (zone euro).'),
+      month: isoDate.optional().describe('Une fin de mois à ouvrir en détail (ou la précédente). Ignore from, to et zone.'),
+      detail: z.enum(['summary', 'months', 'full']).default('summary').describe('summary : sans le détail mensuel ; months : une ligne par mois ; full : tout.'),
+    },
+    run: async (db, a: BacktestArgs & { detail?: 'summary' | 'months' | 'full' }) => summarizeBacktest(await queryBacktest(db, a), a.detail ?? 'summary'),
   },
   {
     name: 'describe_schema',

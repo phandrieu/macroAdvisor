@@ -1,11 +1,11 @@
 // Widget « Macro regime » du Desk : quadrant de chaque zone (croissance et inflation, avec leur momentum) et vues
 // par segment obligataire, sur l'échelle −4…+4. Se met à jour quand le moteur stocke un nouveau calcul (flux live).
-// Le détail (pourquoi, règles, signaux) est dans la vue Regime ; « Ask Claude » crée un widget agent qui lit get_regime.
+// Le détail (pourquoi, règles, signaux) est dans la vue Regime ; « Ask Claude » ouvre le volet agent, qui lit get_regime.
 
 import { Maximize2, RotateCcw, Sparkles } from 'lucide-react';
 import { zoneCode } from '../dashboard/format.ts';
 import type { RegimeWidget } from '../dashboard/layout.ts';
-import { showNewWidget } from '../dashboard/store.ts';
+import { askAgent } from '../agent/store.ts';
 import { Skeleton, SMALL_ICON } from '../dashboard/ui.tsx';
 import { Frame, Stamp } from '../dashboard/widgets.tsx';
 import { useRegime } from './api.ts';
@@ -28,7 +28,7 @@ export function RegimeCard({ widget, onRemove }: { widget: RegimeWidget; onRemov
       actions={
         <>
           <button type="button" className="icon-button" disabled={!ok} title="Ask Claude to explain the regime" aria-label="Ask Claude to explain the regime"
-            onClick={() => showNewWidget('agent', { title: 'Regime brief', prompt: explainPrompt(), ask: true })}>
+            onClick={() => askAgent(explainPrompt())}>
             <Sparkles {...SMALL_ICON} />
           </button>
           <a className="icon-button" href={`#${regimeHash(null)}`} title="Open the regime view" aria-label="Open the regime view">

@@ -1,8 +1,11 @@
-// Application : connexion (AuthGate), puis la coque commune aux trois vues : rail à gauche, bandeau live en haut,
-// Desk, régime macro ou Assistant selon l'adresse (#dashboard, #regime, #assistant), palette ⌘K, choix des séries
-// et invitations. Le catalogue et le flux live sont ouverts ici, une fois, pour toutes les vues.
+// Application : connexion (AuthGate), puis la coque commune aux vues : rail à gauche, bandeau live en haut,
+// Desk, régime macro, back-test ou Assistant selon l'adresse (#dashboard, #regime, #backtest, #assistant), volet agent
+// à droite (⌘J, sauf sur l'Assistant), palette ⌘K, choix des séries et invitations. Le catalogue et le flux live sont
+// ouverts ici, une fois, pour toutes les vues.
 
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
+import { useAgent } from '../agent/store.ts';
+import { BacktestView } from '../backtest/BacktestView.tsx';
 import { connectLive, useCatalog } from '../dashboard/api.ts';
 import { Desk } from '../dashboard/Desk.tsx';
 import { RegimeView } from '../regime/RegimeView.tsx';
@@ -17,10 +20,12 @@ import { routeOf, type Route } from './route.ts';
 import { Ticker } from './Ticker.tsx';
 import './app.css';
 
-// OpenUI pèse lourd : l'Assistant n'est chargé qu'à sa première ouverture.
-const TITLES: Record<Route, string> = { desk: 'Rates desk', regime: 'Macro regime', assistant: 'Assistant' };
+const TITLES: Record<Route, string> = { desk: 'Rates desk', regime: 'Macro regime', backtest: 'Back-test', assistant: 'Assistant' };
 
+// OpenUI pèse lourd : l'Assistant n'est chargé qu'à sa première ouverture.
 const Assistant = lazy(() => import('../assistant/Assistant.tsx').then((m) => ({ default: m.Assistant })));
+// Le volet agent rend les réponses avec OpenUI : chargé à sa première ouverture, comme l'Assistant.
+const AgentPanel = lazy(() => import('../agent/AgentPanel.tsx').then((m) => ({ default: m.AgentPanel })));
 
 function useRoute(): Route {
   const [route, setRoute] = useState(() => routeOf(location.hash));
@@ -43,6 +48,9 @@ export function App() {
 function Shell() {
   const route = useRoute();
   const { picker, invite, open } = useUi();
+  const agentOpen = useAgent((s) => s.open);
+  const agentWidth = useAgent((s) => s.width);
+  const withAgent = agentOpen && route !== 'assistant';
 
   useEffect(() => {
     void useCatalog.getState().load();
@@ -53,12 +61,17 @@ function Shell() {
     document.title = `${TITLES[route]} · macroAdvisor`;
   }, [route]);
 
-  // ⌘K / Ctrl+K ouvre ou ferme la palette depuis n'importe où, même dans un champ.
+  // ⌘K / Ctrl+K ouvre ou ferme la palette depuis n'importe où, même dans un champ ; ⌘J / Ctrl+J le volet agent.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'k') {
         event.preventDefault();
         useUi.getState().open({ palette: !useUi.getState().palette });
+      } else if (key === 'j' && routeOf(location.hash) !== 'assistant') {
+        event.preventDefault();
+        useAgent.getState().toggle();
       }
     };
     addEventListener('keydown', onKey);
@@ -66,7 +79,7 @@ function Shell() {
   }, []);
 
   return (
-    <div className={`shell route-${route}`}>
+    <div className={`shell route-${route}${withAgent ? ' with-agent' : ''}`} style={withAgent ? ({ '--agent-w': `${agentWidth}px` } as CSSProperties) : undefined}>
       <a
         className="skip"
         href="#main"
@@ -87,11 +100,18 @@ function Shell() {
             </Suspense>
           ) : route === 'regime' ? (
             <RegimeView />
+          ) : route === 'backtest' ? (
+            <BacktestView />
           ) : (
             <Desk />
           )}
         </main>
       </div>
+      {withAgent && (
+        <Suspense fallback={<div className="agent-placeholder" aria-label="Loading the agent"><Skeleton lines={3} /></div>}>
+          <AgentPanel />
+        </Suspense>
+      )}
 
       <CommandPalette route={route} />
       <SeriesPicker

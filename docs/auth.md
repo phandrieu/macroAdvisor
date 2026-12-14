@@ -24,6 +24,8 @@ Les comptes ne sont pas dans PostgreSQL : le serveur n'y accède qu'en lecture s
 
 Le fichier est réécrit de façon atomique (fichier temporaire, puis renommage), avec les droits `0600`. Il contient, pour chaque compte, l'identifiant, l'empreinte du mot de passe, qui l'a invité, la date de création, l'état (actif ou désactivé) et une version de session. Pour chaque invitation, il ne garde que l'empreinte SHA-256 du jeton, jamais le jeton lui-même.
 
+À côté, le dossier `threads/` (ou `THREADS_DIR`) garde les conversations de chaque compte avec l'agent, un fichier `<identifiant>.json` par compte, avec les mêmes règles d'écriture (voir [chatbot.md](chatbot.md#fils-de-conversation)). Un compte ne lit que ses propres fils. Désactiver un compte ne supprime pas ses fils.
+
 ## Règles de sécurité
 
 | Élément | Règle |

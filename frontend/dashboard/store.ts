@@ -7,19 +7,17 @@ import {
   placeWidget, type Widget, type WidgetKind,
 } from './layout.ts';
 import { hashOf, routeOf } from '../app/route.ts';
+import { newThreadId } from '../agent/model.ts';
 
 type Positions = Parameters<typeof applyPositions>[1];
 
 type DeskState = {
   widgets: Widget[];
-  /** Questions à poser dès l'ouverture d'un widget agent créé depuis la palette (« Ask the desk »). */
-  pendingAsk: Record<string, string>;
-  add: (kind: WidgetKind, options?: { series?: string[]; title?: string; prompt?: string; ask?: boolean }) => string | null;
+  add: (kind: WidgetKind, options?: { series?: string[]; title?: string; prompt?: string }) => string | null;
   update: (id: string, patch: Partial<Widget>) => void;
   remove: (id: string) => void;
   move: (positions: Positions) => void;
   reset: () => void;
-  takeAsk: (id: string) => string | undefined;
 };
 
 function loadLayout(): Widget[] {
@@ -38,27 +36,20 @@ function saveLayout(widgets: Widget[]) {
 
 export const useDesk = create<DeskState>((set, get) => ({
   widgets: loadLayout(),
-  pendingAsk: {},
   add: (kind, options = {}) => {
     const { widgets } = get();
     if (widgets.length >= MAX_WIDGETS) return null;
     if (kind === 'stat' && !options.series?.[0]) return null;
     const id = newId(widgets.map((w) => w.id));
-    set((state) => ({
-      widgets: placeWidget(state.widgets, newWidget(kind, id, options)),
-      pendingAsk: options.ask && options.prompt ? { ...state.pendingAsk, [id]: options.prompt } : state.pendingAsk,
-    }));
+    // Un widget agent neuf ouvre un fil neuf : un identifiant de widget réutilisé ne retrouve pas une ancienne conversation.
+    const thread = kind === 'agent' ? newThreadId('desk') : undefined;
+    set((state) => ({ widgets: placeWidget(state.widgets, newWidget(kind, id, { ...options, thread })) }));
     return id;
   },
   update: (id, patch) => set((state) => ({ widgets: state.widgets.map((w) => (w.id === id ? ({ ...w, ...patch } as Widget) : w)) })),
   remove: (id) => set((state) => ({ widgets: state.widgets.filter((w) => w.id !== id) })),
   move: (positions) => set((state) => ({ widgets: applyPositions(state.widgets, positions) })),
   reset: () => set({ widgets: DEFAULT_LAYOUT }),
-  takeAsk: (id) => {
-    const prompt = get().pendingAsk[id];
-    if (prompt !== undefined) set((state) => ({ pendingAsk: Object.fromEntries(Object.entries(state.pendingAsk).filter(([k]) => k !== id)) }));
-    return prompt;
-  },
 }));
 
 // Sauvegarde différée : un glisser-déposer produit des dizaines de positions intermédiaires.

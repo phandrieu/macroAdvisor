@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  applyPositions, COOKIE_CHUNK, COOKIE_PREFIX, cookieLine, decodeLayoutCookies, DEFAULT_LAYOUT, encodeLayoutCookies, MAX_SERIES_PER_CHART,
+  agentThread, applyPositions, deskSummary, COOKIE_CHUNK, COOKIE_PREFIX, cookieLine, decodeLayoutCookies, DEFAULT_LAYOUT, encodeLayoutCookies, MAX_SERIES_PER_CHART,
   newId, newWidget, placeWidget, sanitizeLayout, sanitizeWidget, SIZES, type Widget,
 } from './layout.ts';
 
@@ -94,6 +94,32 @@ test('newWidget : réglages par défaut de chaque type, textes bornés', () => {
   assert.equal(newWidget('agent', 'd').kind === 'agent' && (newWidget('agent', 'd') as { title: string }).title, 'Agent');
 });
 
+test('widget agent : fil du compte gardé s’il est valide, desk-<id> sinon', () => {
+  const thread = 'desk-0b6f1c2e-4d7a-4c55-9f3e-2a1b0c9d8e7f';
+  const kept = sanitizeWidget({ kind: 'agent', id: 'a1', prompt: 'p', thread });
+  assert.equal(kept?.kind === 'agent' && kept.thread, thread);
+  assert.equal(kept?.kind === 'agent' && agentThread(kept), thread);
+  for (const bad of ['../../etc', 'abc', 'x'.repeat(65), 42]) {
+    const widget = sanitizeWidget({ kind: 'agent', id: 'a2', prompt: 'p', thread: bad });
+    assert.ok(widget && !('thread' in widget), String(bad));
+    assert.equal(widget?.kind === 'agent' && agentThread(widget), 'desk-a2');
+  }
+  const created = newWidget('agent', 'c', { thread });
+  assert.equal(created.kind === 'agent' && created.thread, thread);
+  assert.ok(!('thread' in newWidget('agent', 'c', { thread: 'bad id' })));
+});
+
 function pick(size: { w: number; h: number }) {
   return { w: size.w, h: size.h };
 }
+
+test('deskSummary : widgets dans l’ordre de lecture, en une ligne bornée', () => {
+  const widgets = sanitizeLayout([
+    { kind: 'feed', id: 'f', x: 6, y: 0 },
+    { kind: 'chart', id: 'c', x: 0, y: 0, title: '', series: ['D-0397', 'D-0381'], range: '3M' },
+    { kind: 'agent', id: 'a', x: 0, y: 12, title: 'Brief', prompt: 'p' },
+  ])!;
+  assert.equal(deskSummary(widgets), '3 widgets: chart D-0397 / D-0381 (3M); release feed; agent "Brief"');
+  assert.equal(deskSummary([]), '0 widgets: ');
+  assert.ok(deskSummary(Array.from({ length: 24 }, (_, i) => ({ kind: 'agent', id: `a${i}`, x: 0, y: i, w: 6, h: 10, title: 'x'.repeat(80), prompt: '' }) as Widget)).length <= 400);
+});

@@ -2,10 +2,11 @@
 
 Le **Desk** (`#dashboard`, page d'accueil du site) est un dashboard en grille. Chaque personne y place des courbes tirées de la base, des valeurs clés, un fil des publications, le régime macro du moteur et des widgets agent, où Claude répond en OpenUI. Les widgets se déplacent et se redimensionnent à la souris. La disposition est gardée dans des **cookies de session**. Les nouvelles valeurs arrivent en **live** : le serveur relève la base toutes les 1,5 s.
 
-Le site a trois vues : le Desk, le **régime macro** (`#regime`, voir [engine.md](engine.md#dans-le-site)) et l'[Assistant](chatbot.md). Elles partagent une coque ([frontend/app/](../frontend/app/)) :
+Le site a quatre vues : le Desk, le **régime macro** (`#regime`, voir [engine.md](engine.md#dans-le-site)), le **back-test** du moteur (`#backtest`, voir [engine.md](engine.md#back-test)) et l'[Assistant](chatbot.md). Elles partagent une coque ([frontend/app/](../frontend/app/)) :
 
-- un **rail d'icônes** à gauche : Desk, Regime, Assistant, recherche ⌘K, invitations, compte (réinitialiser la disposition, se déconnecter). Sous 760 px, le rail devient une barre en haut ;
+- un **rail d'icônes** à gauche : Desk, Regime, Back-test, Assistant, volet agent (⌘J), recherche ⌘K, invitations, compte (réinitialiser la disposition, se déconnecter). Sous 760 px, le rail devient une barre en haut, sans le bouton d'invitation (resté dans la palette) ;
 - un **bandeau live** en haut : état du flux, heure UTC, puis toutes les séries de la base qui défilent avec leur dernière valeur et la variation depuis la valeur précédente ;
+- le **volet agent** à droite, sur toutes les vues sauf l'Assistant : conversations avec Claude, enregistrées sur le compte (voir [chatbot.md](chatbot.md#volet-agent)). ⌘J (Ctrl+J) l'ouvre ou le ferme ;
 - la **palette ⌘K** (Ctrl+K hors Mac), décrite plus bas.
 
 ```mermaid
@@ -16,7 +17,7 @@ flowchart LR
     G -- "layout" --> K[("Cookies de session<br/>madash.v1.*")]
   end
   W -- "GET series, observations" --> S["server/dashboard.ts"]
-  W -- "GET /api/chat/regime" --> C
+  W -- "GET /api/chat/regime, /backtest" --> C
   W -- "POST /api/chat (AG-UI)" --> C["server/chat.ts"]
   S -- "SSE live : versions, tick" --> W
   S -- "lecture seule<br/>macro_agent_ro" --> DB[("PostgreSQL")]
@@ -56,7 +57,9 @@ La grille a 12 colonnes et des rangées de 36 px. Les widgets se touchent : un f
 
 **Lecture.** Le survol affiche un réticule et la valeur de chaque série à la date pointée. Au clavier : flèches, `Début`, `Fin`, `Échap`. Le bouton tableau remplace le graphique par les valeurs.
 
-**Agent.** La question de départ est gardée dans le layout. Le fil de la conversation reste dans `sessionStorage`, par widget, et se limite aux 12 derniers messages. Le widget appelle la même API que la vue Assistant (`POST /api/chat`, flux AG-UI) et affiche les appels d'outils au fil de l'eau. Un widget vide propose trois questions de départ. Chaque question coûte des jetons Opus : le widget ne pose rien tant qu'on n'a pas validé, ou choisi « Ask the desk » dans la palette.
+**Agent.** Le layout garde la question de départ et l'identifiant du fil. La conversation est un fil du compte (voir [chatbot.md](chatbot.md#fils-de-conversation)) : elle survit à la fermeture du navigateur et apparaît dans l'historique du volet agent. Le widget de la disposition par défaut écrit dans le fil `desk-a1` ; un widget ajouté, ou « New conversation », ouvre un fil neuf. Le widget appelle la même API que la vue Assistant (`POST /api/chat`, flux AG-UI) et affiche les appels d'outils au fil de l'eau. Un widget vide propose trois questions de départ. Chaque question coûte des jetons Opus : le widget ne pose rien tant qu'on n'a pas validé.
+
+**Contexte d'écran.** Le Desk décrit ses widgets au volet agent en une ligne (« 6 widgets: chart … ; key figure … »), que le volet peut joindre à une question.
 
 ## Palette ⌘K
 
@@ -64,9 +67,11 @@ La grille a 12 colonnes et des rangées de 36 px. Les widgets se touchent : un f
 
 | Groupe | Contenu | Entrée |
 |---|---|---|
-| Commands | Aller au Desk, au régime ou à l'Assistant, demander à Claude d'expliquer le régime, ajouter une courbe, une valeur, le fil, le régime ou un agent, inviter, réinitialiser la disposition, se déconnecter. | Lance la commande. |
+| Commands | Aller au Desk, au régime, au back-test ou à l'Assistant, ouvrir ou fermer le volet agent, demander à Claude d'expliquer le régime ou de juger le back-test, ajouter une courbe, une valeur, le fil, le régime ou un agent, inviter, réinitialiser la disposition, se déconnecter. | Lance la commande. |
 | Series | Séries dont le code, l'identifiant, le nom, l'unité ou la zone contiennent tous les mots tapés. | `Entrée` ajoute une courbe de la série, `Maj+Entrée` une valeur clé. |
-| Ask the desk | Dès deux caractères, la saisie telle quelle. | Ajoute un widget agent titré par la question et la lui pose aussitôt. |
+| Ask the agent | Dès deux caractères, la saisie telle quelle. | Ouvre le volet agent sur un nouveau fil et pose la question. |
+
+Sur la vue Assistant, qui a sa propre saisie, les commandes du volet agent et la question libre sont masquées.
 
 Les flèches déplacent la sélection, `Échap` ferme. Le champ reste focalisé : la liste suit le modèle combobox + listbox de l'ARIA. Si le Desk est plein (24 widgets), la palette le dit et reste ouverte. La recherche est dans [frontend/app/palette.ts](../frontend/app/palette.ts), un module pur.
 
@@ -86,7 +91,7 @@ Le code est dans [frontend/dashboard/layout.ts](../frontend/dashboard/layout.ts)
 
 ## Live
 
-Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboard.ts)). Toutes les 1,5 s, il lit, pour chaque série, le nombre de vintages disponibles et le dernier `vintage_id`, par une seule requête légère sur `obs.vintage`. Il lit aussi le nombre de calculs du moteur et le dernier `run_id` d'`engine.regime_run`, sous la clé `regime` (absente si la base n'a pas le moteur ou aucun calcul). Il compare avec le relevé précédent et diffuse un événement à tous les dashboards ouverts :
+Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboard.ts)). Toutes les 1,5 s, il lit, pour chaque série, le nombre de vintages disponibles et le dernier `vintage_id`, par une seule requête légère sur `obs.vintage`. Il lit aussi le nombre de calculs du moteur et le dernier `run_id` d'`engine.regime_run`, sous la clé `regime`, et le dernier back-test d'`engine.backtest_run`, sous la clé `backtest` (chacune absente si la base n'a pas la table ou aucune ligne). Il compare avec le relevé précédent et diffuse un événement à tous les dashboards ouverts :
 
 | Événement | Quand | Contenu |
 |---|---|---|
@@ -96,7 +101,7 @@ Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboa
 
 Le relevé ne tourne que tant qu'un dashboard au moins est ouvert, et un relevé lent ne s'empile pas sur le suivant. Le flux est limité à 50 connexions. Le front lit le flux avec `fetch`, car `EventSource` n'envoie pas d'en-têtes. Il se reconnecte seul, avec une attente qui passe de 1 à 15 s.
 
-Quand une série change, seuls les widgets qui l'affichent rechargent leurs points. Quand la clé `regime` change, le widget du régime et la vue Regime relisent le dernier calcul et leur tampon « Computed » s'allume. La date de publication de la valeur s'allume quelques secondes : c'est le « tampon de vintage ». Le bandeau indique l'état du flux (`Live`, `Reconnecting`, `Offline`) et, au survol de l'heure, l'âge du dernier relevé. L'en-tête du Desk donne le vintage le plus récent de la base.
+Quand une série change, seuls les widgets qui l'affichent rechargent leurs points. Quand la clé `regime` change, le widget du régime et la vue Regime relisent le dernier calcul et leur tampon « Computed » s'allume ; quand la clé `backtest` change, l'onglet Back-test relit le back-test. La date de publication de la valeur s'allume quelques secondes : c'est le « tampon de vintage ». Le bandeau indique l'état du flux (`Live`, `Reconnecting`, `Offline`) et, au survol de l'heure, l'âge du dernier relevé. L'en-tête du Desk donne le vintage le plus récent de la base.
 
 Les valeurs arrivent en base par l'ingestion (`npm run db:ingest`, toutes les 6 heures en production). Le live affiche une valeur **dès qu'elle est en base et disponible**, au sens point-in-time (`available_at <= now()`). Il ne rend pas les sources plus rapides.
 
@@ -117,14 +122,16 @@ Toutes les lectures passent par `db.readOnly`, sous le rôle `macro_agent_ro`. L
 | Fichier | Rôle |
 |---|---|
 | [server/dashboard.ts](../server/dashboard.ts) | Catalogue, courbes, versions, relevé partagé, routes. |
-| [frontend/app/App.tsx](../frontend/app/App.tsx) | Connexion, coque (rail, bandeau, vue), routes `#dashboard`, `#regime` et `#assistant`, raccourci ⌘K, catalogue et flux live ouverts une fois. |
+| [frontend/app/App.tsx](../frontend/app/App.tsx) | Connexion, coque (rail, bandeau, vue, volet agent), routes `#dashboard`, `#regime`, `#backtest` et `#assistant`, raccourcis ⌘K et ⌘J, catalogue et flux live ouverts une fois. |
 | [frontend/app/Rail.tsx](../frontend/app/Rail.tsx), [Ticker.tsx](../frontend/app/Ticker.tsx), [CommandPalette.tsx](../frontend/app/CommandPalette.tsx) | Rail d'icônes et menu du compte ; bandeau live ; palette ⌘K. |
 | [frontend/app/Auth.tsx](../frontend/app/Auth.tsx), [InviteDialog.tsx](../frontend/app/InviteDialog.tsx) | Connexion, création de compte par lien, invitations (voir [auth.md](auth.md)). |
 | [frontend/dashboard/Desk.tsx](../frontend/dashboard/Desk.tsx) | En-tête du Desk (recherche, ajout), grille, pile mobile. |
-| [frontend/dashboard/store.ts](../frontend/dashboard/store.ts) | État du Desk (widgets, sauvegarde différée dans les cookies, question en attente pour un agent) et fenêtres ouvertes. |
+| [frontend/dashboard/store.ts](../frontend/dashboard/store.ts) | État du Desk (widgets, sauvegarde différée dans les cookies, fil neuf pour un widget agent ajouté) et fenêtres ouvertes. |
 | [frontend/dashboard/widgets.tsx](../frontend/dashboard/widgets.tsx) | Widgets courbe, valeur, fil ; cadre commun, pastille de variation et tampon de vintage. |
 | [frontend/regime/RegimeCard.tsx](../frontend/regime/RegimeCard.tsx) | Widget du régime macro (voir [engine.md](engine.md#dans-le-site)). |
-| [frontend/dashboard/AgentWidget.tsx](../frontend/dashboard/AgentWidget.tsx), [openuiTheme.ts](../frontend/dashboard/openuiTheme.ts) | Widget agent (AG-UI + rendu OpenUI), chargé à la demande ; thème OpenUI partagé avec l'Assistant. |
+| [frontend/backtest/](../frontend/backtest/) | Onglet Back-test : vue, graphiques SVG, lecture de l'API, modèle pur (voir [engine.md](engine.md#back-test)). |
+| [frontend/agent/](../frontend/agent/) | Volet agent, conversation partagée avec le widget agent, fils du compte, contexte d'écran (voir [chatbot.md](chatbot.md#volet-agent)). |
+| [frontend/dashboard/AgentWidget.tsx](../frontend/dashboard/AgentWidget.tsx), [openuiTheme.ts](../frontend/dashboard/openuiTheme.ts) | Widget agent (conversation de `frontend/agent/`), chargé à la demande ; thème OpenUI partagé avec l'Assistant et le volet. |
 | [frontend/dashboard/LineChart.tsx](../frontend/dashboard/LineChart.tsx) | Graphique SVG (d3-scale, d3-shape), un panneau par unité, réticule, clavier. |
 | [frontend/dashboard/SeriesPicker.tsx](../frontend/dashboard/SeriesPicker.tsx) | Sélecteur de séries. |
 | [frontend/dashboard/api.ts](../frontend/dashboard/api.ts) | Session, catalogue, cache des courbes, flux live. |
@@ -134,11 +141,12 @@ Dépendances ajoutées : `react-grid-layout`, `d3-scale`, `d3-shape`, `lucide-re
 
 ## Tests
 
-- [server/dashboard.test.ts](../server/dashboard.test.ts) : plages de dates, mise en forme des observations, détection des séries changées, relevé partagé (un seul relevé, arrêt sans client, panne de base), version du régime (avec ou sans moteur, avec ou sans calcul), routes protégées, flux SSE de bout en bout.
-- [frontend/dashboard/layout.test.ts](../frontend/dashboard/layout.test.ts) : validation du layout, aller-retour par cookies, découpage en morceaux, cookies abîmés, création et placement des nouveaux widgets, widget du régime.
+- [server/dashboard.test.ts](../server/dashboard.test.ts) : plages de dates, mise en forme des observations, détection des séries changées, relevé partagé (un seul relevé, arrêt sans client, panne de base), versions du régime et du back-test (avec ou sans table, avec ou sans ligne), routes protégées, flux SSE de bout en bout.
+- [frontend/dashboard/layout.test.ts](../frontend/dashboard/layout.test.ts) : validation du layout, aller-retour par cookies, découpage en morceaux, cookies abîmés, création et placement des nouveaux widgets, widget du régime, fil du widget agent, résumé du Desk pour le contexte d'écran.
 - [frontend/dashboard/format.test.ts](../frontend/dashboard/format.test.ts) : unités, décimales, variations en points de base, dates, libellés, ordre et variations du bandeau, codes de zone, et lecture d'un flux SSE coupé n'importe où.
-- [frontend/app/palette.test.ts](../frontend/app/palette.test.ts) : recherche sans accents, tous les mots requis, ordre des groupes, question libre, sélection qui boucle.
-- [frontend/app/route.test.ts](../frontend/app/route.test.ts) : `#assistant`, `#regime` (avec ou sans date) et le Desk ; les anciennes adresses (`#investment`, `#research`) mènent au Desk.
-- [frontend/regime/model.test.ts](../frontend/regime/model.test.ts) : voir [engine.md](engine.md#tests).
+- [frontend/app/palette.test.ts](../frontend/app/palette.test.ts) : recherche sans accents, tous les mots requis, ordre des groupes, question libre (absente sur l'Assistant), sélection qui boucle.
+- [frontend/app/route.test.ts](../frontend/app/route.test.ts) : `#assistant`, `#regime` (avec ou sans date), `#backtest` (avec ou sans paramètres) et le Desk ; les anciennes adresses (`#investment`, `#research`) mènent au Desk.
+- [frontend/regime/model.test.ts](../frontend/regime/model.test.ts), [frontend/backtest/model.test.ts](../frontend/backtest/model.test.ts) : voir [engine.md](engine.md#tests).
+- [frontend/agent/model.test.ts](../frontend/agent/model.test.ts) : voir [chatbot.md](chatbot.md#tests).
 
 `npm test` lance ces fichiers. La base et Claude y sont simulés.

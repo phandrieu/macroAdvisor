@@ -20,7 +20,8 @@ type Box = { id: string; x: number; y: number; w: number; h: number };
 
 export type ChartWidget = Box & { kind: 'chart'; title: string; series: string[]; range: Range; delta: boolean };
 export type StatWidget = Box & { kind: 'stat'; series: string; range: Range };
-export type AgentWidget = Box & { kind: 'agent'; title: string; prompt: string };
+/** Widget agent : la conversation est un fil du compte (server/threads.ts), d'identifiant thread, ou desk-<id> s'il manque. */
+export type AgentWidget = Box & { kind: 'agent'; title: string; prompt: string; thread?: string };
 export type FeedWidget = Box & { kind: 'feed' };
 export type RegimeWidget = Box & { kind: 'regime' }; // régime macro du moteur (frontend/regime/RegimeCard.tsx)
 export type Widget = ChartWidget | StatWidget | AgentWidget | FeedWidget | RegimeWidget;
@@ -56,6 +57,24 @@ const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
 const isRange = (value: unknown): value is Range => typeof value === 'string' && (RANGES as readonly string[]).includes(value);
 const seriesCode = (value: unknown) => (typeof value === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(value) ? value : null);
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
+const THREAD = /^[A-Za-z0-9_-]{6,64}$/; // même règle que server/threads.ts (THREAD_ID)
+
+/** Ce que montre le Desk, en une ligne, pour le contexte d'écran du volet agent. */
+export function deskSummary(widgets: Widget[]): string {
+  const name = (w: Widget) => {
+    switch (w.kind) {
+      case 'chart': return `chart ${w.title || w.series.join(' / ') || 'empty'} (${w.range})`;
+      case 'stat': return `key figure ${w.series} (${w.range})`;
+      case 'feed': return 'release feed';
+      case 'regime': return 'macro regime panel';
+      case 'agent': return `agent "${w.title}"`;
+    }
+  };
+  return `${widgets.length} widget${widgets.length === 1 ? '' : 's'}: ${[...widgets].sort((a, b) => a.y - b.y || a.x - b.x).map(name).join('; ')}`.slice(0, 400);
+}
+
+/** Fil du compte où vit la conversation d'un widget agent. */
+export const agentThread = (widget: Pick<AgentWidget, 'id' | 'thread'>) => widget.thread ?? `desk-${widget.id}`;
 
 /** Valide un widget venu d'un cookie (donc modifiable par l'utilisateur) ; renvoie null s'il est inutilisable. */
 export function sanitizeWidget(raw: unknown): Widget | null {
@@ -78,7 +97,10 @@ export function sanitizeWidget(raw: unknown): Widget | null {
       return series ? { ...box, kind, series, range: isRange(r.range) ? r.range : '1M' } : null;
     }
     case 'agent':
-      return { ...box, kind, title: text(r.title, 80) || 'Agent', prompt: text(r.prompt, MAX_PROMPT) };
+      return {
+        ...box, kind, title: text(r.title, 80) || 'Agent', prompt: text(r.prompt, MAX_PROMPT),
+        ...(typeof r.thread === 'string' && THREAD.test(r.thread) ? { thread: r.thread } : {}),
+      };
     case 'feed':
     case 'regime':
       return { ...box, kind };
@@ -177,13 +199,16 @@ export function placeWidget(widgets: Widget[], widget: UnplacedWidget): Widget[]
 }
 
 /** Nouveau widget d'un type, avec ses réglages par défaut (sans position : voir placeWidget). */
-export function newWidget(kind: WidgetKind, id: string, options: { series?: string[]; title?: string; prompt?: string } = {}): UnplacedWidget {
+export function newWidget(kind: WidgetKind, id: string, options: { series?: string[]; title?: string; prompt?: string; thread?: string } = {}): UnplacedWidget {
   const { w, h } = SIZES[kind];
   const series = (options.series ?? []).slice(0, MAX_SERIES_PER_CHART);
   switch (kind) {
     case 'chart': return { id, w, h, kind, title: (options.title ?? '').slice(0, 80), series, range: '1Y', delta: false };
     case 'stat': return { id, w, h, kind, series: series[0] ?? '', range: '1M' };
-    case 'agent': return { id, w, h, kind, title: (options.title || 'Agent').slice(0, 80), prompt: (options.prompt ?? '').slice(0, MAX_PROMPT) };
+    case 'agent': return {
+      id, w, h, kind, title: (options.title || 'Agent').slice(0, 80), prompt: (options.prompt ?? '').slice(0, MAX_PROMPT),
+      ...(options.thread && THREAD.test(options.thread) ? { thread: options.thread } : {}),
+    };
     case 'feed': return { id, w, h, kind };
     case 'regime': return { id, w, h, kind };
   }

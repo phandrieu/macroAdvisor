@@ -1,10 +1,13 @@
 // Vue « Assistant » : chat OpenUI branché sur /api/chat (server/chat.ts), dans la coque de l'application
 // (rail, bandeau, connexion : frontend/app/). Chargée à la demande : OpenUI ne pèse que sur cette vue.
+// Les conversations sont les fils du compte (server/threads.ts, adaptateur assistantStorage) : les mêmes que dans
+// l'historique du volet agent, retrouvés d'un navigateur à l'autre.
 
 import { useMemo } from "react"
 import { AgentInterface, agUIAdapter, fetchLLM, openAIMessageFormat } from "@openuidev/react-ui"
 import { openuiChatLibrary } from "@openuidev/react-ui/genui-lib"
 import "@openuidev/react-ui/components.css"
+import { assistantStorage } from "../agent/api.ts"
 import { useAuth } from "../dashboard/api.ts"
 import { deskTheme } from "../dashboard/openuiTheme.ts"
 
@@ -33,7 +36,14 @@ export function Assistant() {
   )
   return (
     <div className="assistant-chat">
-      <AgentInterface llm={llm} componentLibrary={openuiChatLibrary} agentName="macroAdvisor" theme={{ mode: "dark", darkTheme: deskTheme }} starters={starters} />
+      <AgentInterface
+        llm={llm}
+        storage={{ thread: assistantStorage }}
+        componentLibrary={openuiChatLibrary}
+        agentName="macroAdvisor"
+        theme={{ mode: "dark", darkTheme: deskTheme }}
+        starters={starters}
+      />
     </div>
   )
 }

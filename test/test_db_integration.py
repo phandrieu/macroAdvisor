@@ -392,6 +392,75 @@ class EngineTests(FixtureSeriesCase):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             self.cur.execute("DELETE FROM engine.regime_run")
 
+    def test_backtest_is_stored_and_served_by_window_and_region(self):
+        import copy
+        import datetime as dt
+
+        from engine import compute, load_rules
+        from engine.backtest import method, month_ends, outcomes, point_summary, save_backtest
+        from engine.signals import Fetched, Obs
+
+        rules = load_rules()
+        grid = month_ends(dt.date(1901, 1, 1), dt.date(1901, 3, 31))   # dates sans données réelles possibles
+        rule_id = next(r["id"] for r in rules["rule"] if {e["segment"] for e in r["effects"]} == {"us_duration"})
+        empty = compute(rules, lambda code: Fetched([], {}), grid[0])  # aucune donnée : tout s'abstient
+        points = []
+        for as_of, quadrant in zip(grid, ["Goldilocks", "Goldilocks", "Surchauffe"]):
+            result = copy.deepcopy(empty)
+            result["as_of"] = as_of.isoformat()
+            result["zones"]["US"]["quadrant"] = quadrant
+            for rule in result["rules"]:
+                rule["fired"] = True if rule["id"] == rule_id else rule["fired"]
+            for seg in result["segments"]:
+                if seg["segment"] == "us_duration":
+                    seg.update(score=2, status="ok", applied=[{"rule": rule_id, "score": 2}])
+            points.append({"as_of": as_of, "result": result, "summary": point_summary(result),
+                           "segments": [{k: s[k] for k in ("segment", "zone", "label", "score", "status", "applied")}
+                                        for s in result["segments"]]})
+        ust = [Obs(d.date(), d.date(), v) for d, v in zip(grid, [4.00, 3.80, 3.90])]   # −20 pb puis +10 pb
+        backtest = {"rules_version": rules["meta"]["version"], "grid": grid, "points": points,
+                    "outcomes": outcomes(points, {"D-0397": ust}), "method": method(rules, grid)}
+        backtest_id = save_backtest(self.conn, backtest, "test", keep=10)
+
+        self.cur.execute("SET LOCAL ROLE macro_agent_ro")
+        self.cur.execute("SELECT agent.get_backtest('1901-01-01', '1901-12-31', 'us')")
+        served = self.cur.fetchone()[0]
+        self.assertEqual(served["status"], "ok")
+        self.assertEqual(served["backtest"]["backtest_id"], backtest_id)
+        self.assertEqual(served["window"], {"from": "1901-01-31", "to": "1901-03-31", "zone": "US", "months": 3})
+        segments = {s["segment"]: s for s in served["segments"]}
+        self.assertEqual(set(segments), {s["id"] for s in rules["segments"]["active"] if s["zone"] == "US"})
+        d = segments["us_duration"]
+        # 2 / 4 × (−1) × (−20) = +10 pb, puis 2 / 4 × (−1) × (+10) = −5 pb ; mars n'a pas encore d'issue.
+        self.assertEqual((float(d["pnl_bp"]), d["hits"], d["misses"], float(d["hit_rate"])), (5.0, 1, 1, 0.5))
+        self.assertEqual((float(d["max_drawdown_bp"]), float(d["constant_long_bp"]), float(d["market_move_bp"])), (-5.0, 10.0, -10.0))
+        self.assertEqual(d["scored_months"], 2)
+        self.assertEqual([float(p["segments"][0]["cum_pnl_bp"]) for p in served["points"]], [10.0, 5.0, 5.0])
+        self.assertEqual(set(served["points"][0]["zones"]), {"US"})
+        regimes = {r["quadrant"]: r for r in served["regimes"]}
+        self.assertEqual((regimes["Goldilocks"]["months"], float(regimes["Goldilocks"]["pnl_bp"])), (2, 5.0))
+        self.assertEqual([(s["quadrant"], s["months"]) for s in served["spells"]], [("Goldilocks", 2), ("Surchauffe", 1)])
+        fired = {r["rule"]: r for r in served["rules"]}
+        self.assertEqual((fired[rule_id]["months_fired"], float(fired[rule_id]["pnl_bp"])), (3, 5.0))
+        self.assertIn("caveats", served["method"])
+
+        self.cur.execute("SELECT agent.get_backtest('1901-02-01', '1901-02-28', 'EZ')")
+        ez = self.cur.fetchone()[0]
+        self.assertEqual(ez["window"]["months"], 1)
+        self.assertTrue(all(s["zone"] == "EZ" for s in ez["segments"]))
+        self.cur.execute("SELECT agent.get_backtest(NULL, NULL, 'FR')->>'status'")
+        self.assertEqual(self.cur.fetchone()[0], "error")
+        self.cur.execute("SELECT agent.get_backtest('1950-01-01', '1950-12-31', NULL)->>'status'")
+        self.assertEqual(self.cur.fetchone()[0], "no_data")
+        self.cur.execute("SELECT agent.get_backtest_point('1901-02-15')")
+        month = self.cur.fetchone()[0]
+        self.assertEqual((month["status"], month["source"], month["month"]), ("ok", "backtest", "1901-01-31"))
+        self.assertEqual(len(month["outcomes"]), len(rules["segments"]["active"]))
+        self.cur.execute("SELECT agent.get_backtest_point('1900-12-31')->>'status'")
+        self.assertEqual(self.cur.fetchone()[0], "no_data")
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.cur.execute("DELETE FROM engine.backtest_run")
+
 
 if __name__ == "__main__":
     unittest.main()

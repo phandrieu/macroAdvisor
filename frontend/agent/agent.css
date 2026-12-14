@@ -1,0 +1,114 @@
+/* Volet agent (frontend/agent/AgentPanel.tsx) : colonne à droite de la vue, par-dessus la vue sous 1180 px,
+   plein écran sur mobile. Les tours et la zone de saisie reprennent les styles du widget agent (dashboard.css).
+   La colonne de la coque (.shell.with-agent) et le bouton du rail sont dans app.css : le volet est chargé à la demande. */
+
+.agent-panel {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100dvh;
+  border-left: 1px solid var(--rule);
+  background: var(--chrome);
+}
+.agent-scrim { display: none; }
+
+/* ---------- Bord à tirer ---------- */
+
+.agent-resize { position: absolute; top: 0; bottom: 0; left: -4px; z-index: 2; width: 8px; cursor: col-resize; touch-action: none; outline: none; }
+.agent-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background-color 120ms ease; }
+.agent-resize:focus-visible::after, body.resizing-agent .agent-resize::after { background: var(--accent); }
+body.resizing-agent { cursor: col-resize; user-select: none; }
+body.resizing-agent iframe { pointer-events: none; }
+
+/* ---------- En-tête ---------- */
+
+.agent-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; height: 48px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--rule); }
+.agent-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.agent-title > svg { flex: none; color: var(--accent); }
+.agent-title > div { display: grid; min-width: 0; }
+.agent-title strong { overflow: hidden; font-size: 13px; font-weight: 560; white-space: nowrap; text-overflow: ellipsis; }
+.agent-title span { overflow: hidden; color: var(--faint); font: 10.5px var(--mono); white-space: nowrap; text-overflow: ellipsis; }
+.agent-actions { display: flex; flex: none; gap: 2px; }
+
+/* ---------- Contexte d'écran ---------- */
+
+.agent-screen { flex: none; padding: 10px 12px 0; }
+.screen-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.screen-chip.on { border-style: solid; border-color: color-mix(in srgb, var(--accent) 32%, var(--rule)); background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--muted); }
+.screen-chip > svg { flex: none; }
+.screen-chip.on > svg { color: var(--accent); }
+.screen-chip-label { flex: none; font: 10.5px var(--mono); }
+.screen-chip-detail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.screen-chip.on .screen-chip-detail { color: var(--text); }
+.screen-chip:not(.on) .screen-chip-detail { text-decoration: line-through; text-decoration-color: var(--rule-strong); }
+
+.agent-panel .agent-thread { flex: 1; min-height: 0; }
+.agent-panel .composer { margin: 0 12px 12px; }
+
+/* ---------- Historique ---------- */
+
+.agent-history { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.history-search { flex: none; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+.history-search input { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--canvas); color: var(--text); font-size: 12.5px; outline: none; }
+.history-search input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.history-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 12px; scrollbar-gutter: stable; }
+.history-group h3 { margin: 14px 8px 4px; color: var(--faint); font: 400 10.5px var(--mono); }
+.history-group ul { margin: 0; padding: 0; list-style: none; }
+.history-item { display: flex; align-items: center; gap: 2px; border-radius: var(--radius); }
+.history-open { display: grid; flex: 1; gap: 3px; min-width: 0; padding: 7px 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.history-item.current .history-open { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.history-title { overflow: hidden; font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+.history-meta { display: flex; gap: 10px; overflow: hidden; color: var(--faint); font: 10.5px var(--mono); white-space: nowrap; }
+.history-meta .origin { color: var(--muted); }
+.history-tools { display: flex; flex: none; align-items: center; padding-right: 2px; opacity: 0; transition: opacity 120ms ease; }
+.history-item:hover .history-tools, .history-item:focus-within .history-tools { opacity: 1; }
+.icon-button.danger { width: auto; gap: 4px; padding: 0 7px; color: var(--down); background: color-mix(in srgb, var(--down) 10%, transparent); }
+.confirm-label { font-size: 11.5px; }
+.history-rename { display: flex; flex: 1; align-items: center; gap: 4px; padding: 3px 2px 3px 4px; }
+.history-rename input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); border-radius: var(--radius); background: var(--canvas); color: var(--text); font-size: 12.5px; outline: none; }
+.history-empty { display: grid; gap: 8px; justify-items: start; margin: 0; padding: 16px 10px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.history-empty p { margin: 0; max-width: 46ch; }
+.history-foot { flex: none; margin: 0; padding: 9px 14px; border-top: 1px solid var(--rule); color: var(--faint); font: 10.5px var(--mono); }
+
+@media (hover: hover) and (pointer: fine) {
+  .history-open:hover { background: var(--hover); }
+  .screen-chip:hover { border-color: var(--muted); color: var(--muted); }
+}
+@media (hover: none) {
+  .history-tools { opacity: 1; }
+}
+
+/* ---------- Écran étroit : par-dessus la vue ---------- */
+
+@media (max-width: 1180px) {
+  .agent-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 45; width: min(var(--agent-w, 420px), calc(100vw - 48px)); height: auto; box-shadow: var(--shadow-modal); }
+  .agent-scrim { position: fixed; inset: 0; z-index: 44; display: block; padding: 0; border: 0; background: var(--scrim); cursor: default; }
+}
+
+@media (max-width: 760px) {
+  .agent-panel { width: 100vw; border-left: 0; }
+  .agent-resize { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-panel { animation: agent-in 180ms cubic-bezier(.2, .8, .2, 1); }
+  @keyframes agent-in { from { opacity: 0; transform: translateX(12px); } }
+}

@@ -2,12 +2,13 @@
 // d'une date passée. Trois questions, dans l'ordre : quel régime (quadrant par zone), pourquoi (dimensions, conditions,
 // signaux datés), quelles vues obligataires (−4…+4 par segment, règles appliquées). Puis toutes les règles, tous les
 // signaux, la comparaison avec des vues de référence, les avertissements. Aucun calcul ici.
-// « Ask Claude » crée un widget agent sur le Desk : l'agent lit le même résultat par l'outil get_regime.
+// « Ask Claude » ouvre le volet agent (frontend/agent/) sur un nouveau fil : l'agent lit le même résultat par l'outil
+// get_regime. La vue déclare au volet la date affichée (useScreenContext). RegimeBody sert aussi au back-test (un mois).
 
 import { RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { askAgent, useScreenContext } from '../agent/store.ts';
 import { formatDate, zoneCode } from '../dashboard/format.ts';
-import { showNewWidget } from '../dashboard/store.ts';
 import { ICON, Segmented, Skeleton, SMALL_ICON } from '../dashboard/ui.tsx';
 import { Stamp } from '../dashboard/widgets.tsx';
 import { useRegime } from './api.ts';
@@ -17,8 +18,6 @@ import {
 } from './model.ts';
 import { ConditionLine, RuleStatus, SegmentRow, SignalMeta, ZonePanel } from './parts.tsx';
 import './regime.css';
-
-const FULL = 'The desk is full (24 widgets). Remove one, then try again.';
 
 function useAsOf(): string | null {
   const [asOf, setAsOf] = useState(() => asOfFromHash(location.hash));
@@ -33,12 +32,16 @@ function useAsOf(): string | null {
 export function RegimeView() {
   const asOf = useAsOf();
   const regime = useRegime(asOf);
-  const [notice, setNotice] = useState('');
   const data = regime.data;
+  const ask = (prompt: string) => askAgent(prompt);
 
-  const ask = (prompt: string, title: string) => {
-    if (showNewWidget('agent', { title, prompt, ask: true }) === null) setNotice(FULL);
-  };
+  useScreenContext({
+    origin: 'regime',
+    label: 'Macro regime',
+    detail: data?.status === 'ok'
+      ? `${asOf ? `as of ${asOf}` : 'latest run'} (run #${data.run_id}, rules v${data.rules_version}) · ${zonesInOrder(data.zones).map(([zone, z]) => `${zone} ${z.label}`).join(' · ')}`
+      : asOf ? `as of ${asOf}` : 'latest run',
+  });
 
   return (
     <div className="regime-page" aria-busy={regime.status === 'loading'}>
@@ -64,12 +67,11 @@ export function RegimeView() {
         </div>
         <div className="desk-actions">
           <DateForm asOf={asOf} />
-          <button type="button" className="button primary" onClick={() => ask(explainPrompt(asOf), asOf ? `Regime brief, ${asOf}` : 'Regime brief')} disabled={data?.status !== 'ok'}>
+          <button type="button" className="button primary" onClick={() => ask(explainPrompt(asOf))} disabled={data?.status !== 'ok'}>
             <Sparkles {...ICON} aria-hidden="true" /> Ask Claude
           </button>
         </div>
       </header>
-      {notice && <p className="notice" role="status">{notice}</p>}
 
       {regime.status === 'error' && !data ? (
         <div className="rg-message">
@@ -118,7 +120,7 @@ function NoRegime({ data, asOf }: { data: Regime; asOf: string | null }) {
   );
 }
 
-function RegimeBody({ data, asOf, onAsk, reloading }: { data: Regime; asOf: string | null; onAsk: (prompt: string, title: string) => void; reloading: boolean }) {
+export function RegimeBody({ data, asOf, onAsk, reloading }: { data: Regime; asOf: string | null; onAsk: (prompt: string, title: string) => void; reloading: boolean }) {
   const signals = data.signals ?? {};
   return (
     <div className={reloading ? 'rg-body reloading' : 'rg-body'}>

@@ -10,7 +10,7 @@ flowchart LR
     Caddy -- "le reste" --> Static["/var/www/macroadvisor/current<br/>(front + api/workshop.json)"]
     subgraph Docker["Docker : deploy/compose.prod.yml"]
       Chat -- "macro_agent<br/>lecture seule" --> DB[("db<br/>PostgreSQL 18")]
-      Chat -- "comptes du site" --> Acc[("volume accounts")]
+      Chat -- "comptes du site,<br/>fils de conversation" --> Acc[("volume accounts")]
       Ingest["ingest<br/>toutes les 6 h"] -- "macro" --> DB
       Engine["engine<br/>toutes les 6 h"] -- "macro" --> DB
     end
@@ -38,9 +38,9 @@ Le front n'est publié qu'après le démarrage du chat : le Desk et la vue Assis
 | Service | Image | Rôle |
 |---|---|---|
 | `db` | `postgres:18.7` | Base de production, volume `pgdata`. Aucun port publié. |
-| `chat` | [deploy/chat.Dockerfile](../deploy/chat.Dockerfile) | [server/chat.ts](../server/chat.ts) : chat, comptes et API du Desk, sur `127.0.0.1:4179` seulement. Se connecte en `macro_agent` (lecture seule). Garde les comptes du site dans le volume `accounts` (voir [auth.md](auth.md)). |
+| `chat` | [deploy/chat.Dockerfile](../deploy/chat.Dockerfile) | [server/chat.ts](../server/chat.ts) : chat, comptes et API du Desk, sur `127.0.0.1:4179` seulement. Se connecte en `macro_agent` (lecture seule). Garde les comptes du site et les fils de conversation de chaque compte (`threads/`) dans le volume `accounts` (voir [auth.md](auth.md), [chatbot.md](chatbot.md#fils-de-conversation)). |
 | `ingest` | [deploy/db-tools.Dockerfile](../deploy/db-tools.Dockerfile) | `python -m db ingest --every 6` : une passe au démarrage, puis toutes les 6 heures. Les routes à quota (Bonds API, ACM) ont leur propre intervalle minimal (voir [database/ingestion.md](database/ingestion.md)). |
-| `engine` | même image | `python -m engine cycle --every 6` : entrées publiques du moteur (taux neutres, point mort, population active), puis calcul du régime du jour dans `engine.regime_run`, toutes les 6 heures. Voir [engine.md](engine.md). |
+| `engine` | même image | `python -m engine cycle --every 6` : entrées publiques du moteur (taux neutres, point mort, population active), puis calcul du régime du jour dans `engine.regime_run`, toutes les 6 heures. Ensuite, si le back-test est périmé (règles changées, nouvelle fin de mois, plus de 24 h), il est recalculé dans `engine.backtest_*` (une trentaine de secondes ; un échec n'arrête pas le service). Voir [engine.md](engine.md#back-test). |
 | `tools` | même image | Commandes ponctuelles (`migrate`, `load`, `verify`, `agent-user`), lancées par `server-update.sh`. |
 
 Les images ne contiennent ni secret ni pièce interne : [.dockerignore](../.dockerignore) exclut `.env`, `data/local/`, `node_modules/` et `.venv/`. Les pièces internes sont montées en lecture seule dans `tools`, uniquement pour le chargement. L'image du chat installe ses dépendances avec `--ignore-scripts`, ce qui empêche la télémétrie d'OpenUI.
@@ -112,6 +112,7 @@ $c run --rm tools python -m db status   # migrations et volumes
 $c run --rm tools python -m db ingest --series D-0154 --force   # forcer une série
 $c logs --tail 50 engine                # dernier régime calculé
 $c run --rm tools python -m engine run --as-of 2026-06-17       # régime à une date passée
+$c run --rm tools python -m engine backtest                     # recalculer le back-test tout de suite
 bash deploy/server-update.sh            # rejouer la mise à jour
 $c exec chat node server/auth-cli.ts invite --note "…"   # lien d'invitation
 $c exec chat node server/auth-cli.ts users              # comptes
@@ -122,6 +123,8 @@ $c exec chat node server/auth-cli.ts disable <identifiant>
 Sauvegarde de la base : `$c exec -T db pg_dump -U macro -Fc macroadvisor > macroadvisor.dump`. Ce fichier contient des pièces internes : ne le sortez pas du serveur sans accord.
 
 Sauvegarde des comptes : `$c exec -T chat cat /app/data/accounts/accounts.json > accounts.json`. Ce fichier contient les empreintes des mots de passe et la clé qui signe les sessions : gardez-le en `chmod 600`, sur le serveur.
+
+Sauvegarde des conversations : `$c exec -T chat tar -C /app/data/accounts -c threads > threads.tar`. Ces fichiers contiennent les questions des utilisateurs : mêmes précautions.
 
 ## Répétition en local
 

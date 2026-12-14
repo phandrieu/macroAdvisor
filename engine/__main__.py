@@ -7,7 +7,9 @@
                                                     calcule le régime à as_of (défaut : maintenant) et l'enregistre
     python3 -m engine compare --reference data/local/reference/amundi_2026-06-17.toml
                                                     calcule le régime à la date de la référence et compare
-    python3 -m engine cycle [--every HEURES]        ingest puis run (service de production)
+    python3 -m engine backtest [--from 2016-01] [--to 2026-11] [--dry-run] [--keep 3]
+                                                    régime point-in-time à chaque fin de mois et ce qu'ont capté ses vues
+    python3 -m engine cycle [--every HEURES]        ingest, run, puis back-test s'il est périmé (service de production)
 
 Base : DATABASE_URL (voir .env.example). Documentation : docs/engine.md.
 """
@@ -122,6 +124,84 @@ def cmd_compare(args):
         print(format_comparison(comparison(conn, source, as_of_date)))
 
 
+def parse_month(text: str | None, end: bool) -> dt.date | None:
+    """« 2016-01 » → 1er (ou dernier) jour du mois ; « 2016-01-31 » tel quel ; None si absent."""
+    if not text:
+        return None
+    if len(text) == 7:
+        first = dt.date.fromisoformat(text + "-01")
+        if not end:
+            return first
+        return (first.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    return dt.date.fromisoformat(text)
+
+
+def backtest_once(conn, first: dt.date | None = None, last: dt.date | None = None, dry_run=False,
+                  keep: int | None = None, progress=None):
+    """Back-test de first à last (défaut : janvier 2016 à la dernière fin de mois), enregistré sauf dry_run."""
+    from .backtest import DEFAULT_FIRST, KEEP, last_month_end, load_market_series, month_ends, run_backtest, save_backtest
+    from .store import make_fetch
+
+    now = dt.datetime.now(dt.timezone.utc)
+    grid = month_ends(first or DEFAULT_FIRST, last or last_month_end(now.date()))
+    if len(grid) < 2:
+        raise SystemExit("Back-test : il faut au moins deux fins de mois (la dernière n'a pas encore d'issue).")
+    backtest = run_backtest(checked_rules(), lambda as_of: make_fetch(conn, as_of), load_market_series(conn, now),
+                            grid, progress)
+    backtest_id = None if dry_run else save_backtest(conn, backtest, code_version(), keep or KEEP)
+    return backtest, backtest_id
+
+
+def backtest_summary(backtest: dict) -> str:
+    from .backtest import segment_totals
+
+    grid = backtest["grid"]
+    lines = [f"Back-test du {grid[0].date()} au {grid[-1].date()} ({len(grid)} fins de mois, règles v{backtest['rules_version']})",
+             "  Segment        mois  actifs  réussite   pb captés"]
+    for t in segment_totals(backtest["outcomes"]):
+        rate = "—" if t["hit_rate"] is None else f"{t['hit_rate']:.0%}"
+        lines.append(f"  {t['segment']:13} {t['months']:5} {t['active']:7} {rate:>9} {t['pnl_bp']:+11.1f}")
+    for zone in ("US", "EZ"):
+        counts: dict[str, int] = {}
+        for p in backtest["points"]:
+            quadrant = p["summary"]["zones"].get(zone, {}).get("quadrant") or "Indéterminé"
+            counts[quadrant] = counts.get(quadrant, 0) + 1
+        lines.append(f"  {zone} : " + ", ".join(f"{q} {n} mois" for q, n in sorted(counts.items(), key=lambda x: -x[1])))
+    return "\n".join(lines)
+
+
+def print_progress(i: int, n: int, as_of: dt.datetime, result: dict):
+    if i == n or i % 12 == 0:
+        labels = " | ".join(f"{z} {v['label']}" for z, v in result["zones"].items())
+        print(f"  {i:3}/{n} {as_of.date()}  {labels}", flush=True)
+
+
+def cmd_backtest(args):
+    from db.connection import connect
+
+    with connect() as conn:
+        backtest, backtest_id = backtest_once(conn, parse_month(args.from_, end=False), parse_month(args.to, end=True),
+                                              args.dry_run, args.keep, print_progress)
+    print(backtest_summary(backtest))
+    if backtest_id:
+        print(f"Enregistré : engine.backtest_run #{backtest_id}")
+
+
+def refresh_backtest(conn):
+    """Relance le back-test s'il est périmé (voir backtest.backtest_due). Une erreur ne bloque pas le régime courant."""
+    from .backtest import backtest_due, latest_backtest
+
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        if not backtest_due(latest_backtest(conn), checked_rules()["meta"]["version"], now.date(), now):
+            return
+        backtest, backtest_id = backtest_once(conn)
+        print(backtest_summary(backtest), flush=True)
+        print(f"Enregistré : engine.backtest_run #{backtest_id}", flush=True)
+    except Exception as exc:  # noqa: BLE001 — le back-test est secondaire : le service continue
+        print(f"Back-test en échec : {exc}", file=sys.stderr, flush=True)
+
+
 def cmd_cycle(args):
     from db.connection import connect, load_dotenv
 
@@ -134,6 +214,7 @@ def cmd_cycle(args):
             result, run_id = run_once(conn, dt.datetime.now(dt.timezone.utc))
             print(summary(result), flush=True)
             print(f"Enregistré : engine.regime_run #{run_id}", flush=True)
+            refresh_backtest(conn)
         if not args.every:
             return
         print(f"Prochain calcul dans {args.every} h.", flush=True)
@@ -157,6 +238,12 @@ def main(argv=None):
     p = sub.add_parser("compare")
     p.add_argument("--reference", required=True, help="fichier TOML de vues de référence (data/local/…)")
     p.set_defaults(func=cmd_compare)
+    p = sub.add_parser("backtest")
+    p.add_argument("--from", dest="from_", help="premier mois (AAAA-MM ou AAAA-MM-JJ ; défaut 2016-01)")
+    p.add_argument("--to", help="dernier mois (défaut : dernière fin de mois)")
+    p.add_argument("--dry-run", action="store_true", help="calcule sans enregistrer")
+    p.add_argument("--keep", type=int, help="back-tests gardés en base (défaut 3)")
+    p.set_defaults(func=cmd_backtest)
     p = sub.add_parser("cycle")
     p.add_argument("--every", type=float, help="relance toutes les N heures (service)")
     p.set_defaults(func=cmd_cycle)

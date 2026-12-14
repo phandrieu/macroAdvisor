@@ -1,4 +1,5 @@
-// Palette ⌘K : recherche dans les commandes et le catalogue, plus « Ask the desk » pour une question libre.
+// Palette ⌘K : recherche dans les commandes et le catalogue, plus « Ask the agent » pour une question libre
+// (posée dans le volet agent ; absente sur la vue Assistant, qui a sa propre saisie).
 // Module pur, sans DOM : testé par frontend/app/palette.test.ts. L'affichage est dans CommandPalette.tsx.
 
 export type PaletteSeries = {
@@ -31,9 +32,9 @@ const matches = (haystack: string, terms: string[]) => {
 
 /**
  * Groupes affichés pour une saisie. Sans saisie : les commandes, puis quelques séries.
- * Avec saisie : les commandes et les séries qui contiennent tous les mots, puis la question à l'agent.
+ * Avec saisie : les commandes et les séries qui contiennent tous les mots, puis la question à l'agent (si ask).
  */
-export function buildPalette(query: string, series: PaletteSeries[], commands: Command[], maxSeries = 8): PaletteGroup[] {
+export function buildPalette(query: string, series: PaletteSeries[], commands: Command[], maxSeries = 8, ask = true): PaletteGroup[] {
   const terms = words(query);
   const commandItems = commands
     .filter((c) => !terms.length || matches(`${c.title} ${c.keywords ?? ''}`, terms))
@@ -47,7 +48,7 @@ export function buildPalette(query: string, series: PaletteSeries[], commands: C
     { label: 'Series', items: seriesItems },
   ];
   const question = query.trim();
-  if (question.length >= 2) groups.push({ label: 'Ask the desk', items: [{ type: 'ask', id: 'ask', query: question }] });
+  if (ask && question.length >= 2) groups.push({ label: 'Ask the agent', items: [{ type: 'ask', id: 'ask', query: question }] });
   return groups.filter((g) => g.items.length > 0);
 }
 

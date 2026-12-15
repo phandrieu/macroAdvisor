@@ -48,7 +48,7 @@ jobs:
         run: |
           ssh_cmd="ssh -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
           rsync -azR --delete --exclude '__pycache__/' -e "$ssh_cmd" \
-            db engine mcp server deploy package.json package-lock.json .dockerignore \
+            db engine mcp server deploy package.json package-lock.json .dockerignore frontend/portfolio/isin.ts \
             "$DEPLOY_USER@$DEPLOY_HOST:$APP_BASE/app/"
       - name: Écrire les secrets du serveur
         env:

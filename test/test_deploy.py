@@ -85,5 +85,23 @@ class DeployFilesTests(unittest.TestCase):
                     f"{relative} est importé par le chat mais absent de deploy/chat.Dockerfile",
                 )
 
+    def test_server_receives_every_image_source(self):
+        """Les images se construisent sur le serveur à partir de ce que le workflow y envoie par rsync :
+        chaque source d'un COPY doit en faire partie, sinon le build échoue (« not found »)."""
+        workflow = (ROOT / ".github" / "workflows" / "deploy-server.yml").read_text(encoding="utf-8")
+        match = re.search(r"rsync -azR[^\n]*\\\n\s+(.+?)\s*\\\n", workflow)
+        self.assertIsNotNone(match, "ligne rsync du code serveur introuvable")
+        sent = [entry.rstrip("/") for entry in match.group(1).split()]
+        for dockerfile in sorted(DEPLOY.glob("*.Dockerfile")):
+            text = dockerfile.read_text(encoding="utf-8")
+            for sources in re.findall(r"^COPY\s+(?!--)(.+)\s+\S+\s*$", text, flags=re.M):
+                for src in sources.split():
+                    src = src.rstrip("/")
+                    with self.subTest(dockerfile=dockerfile.name, source=src):
+                        self.assertTrue(
+                            any(src == entry or src.startswith(f"{entry}/") for entry in sent),
+                            f"{src} est copié par {dockerfile.name} mais n'est pas envoyé sur le serveur par deploy-server.yml",
+                        )
+
 if __name__ == "__main__":
     unittest.main()

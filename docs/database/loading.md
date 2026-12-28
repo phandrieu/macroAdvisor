@@ -87,6 +87,51 @@ Les tableaux sont reconnus par leur première cellule d'en-tête. Si l'un manque
 | Identifiants de constats (« F001, F014 »), codes de résultats envisagés (« C01 ; C11 ») | Listes normalisées, puis tables de liaison |
 | Dates françaises (« 12 mars 2026 ») | `date` |
 
+## Catalogue actif
+
+Le catalogue actif est la dernière version approuvée du classeur *Data Catalogue - Fixed Income* (anciennement *Data Table* ; [où le trouver](../../data/README.md)). Son nom et son empreinte sont déclarés dans [`db/catalogue_active.toml`](../../db/catalogue_active.toml) ; le fichier reste dans `data/local/sources/`.
+
+`python -m db catalogue` le contrôle sans base de données (code : [`db/catalogue.py`](../../db/catalogue.py)) :
+
+- **version** : un fichier dont l'empreinte diffère est refusé, même si son nom est le bon ;
+- **nomenclature** : code `D-XXXX`, identifiant `GÉO-PRODUCTEUR-SÉRIE` et suffixes prévus, une seule abréviation par producteur, pas de doublon ;
+- **valeurs** : listes autorisées, producteurs et fournisseurs présents dans leur feuille, statut cohérent avec les cellules à vérifier ;
+- **projet** : mêmes codes et identifiants dans `api_sources.json` et les routes d'ingestion, entrées du moteur présentes au catalogue, même fournisseur, et signalement de chaque série dont la base stocke un substitut.
+
+**Pas encore fait** : `python -m db load` lit toujours le classeur de revue, pas le catalogue actif.
+
+### Code ou identifiant ?
+
+Le **code** (`D-XXXX`) relie les données entre elles ; l'**identifiant** les rend compréhensibles.
+
+| | Code | Identifiant |
+|---|---|---|
+| Sert à | Retrouver la même donnée dans le catalogue, le moteur et la base | Dire ce qu'est la donnée |
+| Peut changer ? | Non, une fois la [renumérotation](../renumerotation-codes.md) faite | Oui, si la nomenclature évolue |
+
+- Dans le code du projet : le code, avec l'identifiant en commentaire (`source = "D-1015"   # US-UST-PAR10Y`).
+- Dans les documents et les réponses du Strategist : toujours les deux.
+
+Règle décidée le 28/12/2026. Le code du projet et les consignes du Strategist seront adaptés pendant la renumérotation.
+
+### Nomenclature de l'identifiant
+
+`GÉO-PRODUCTEUR-SÉRIE`, puis un ou plusieurs suffixes si besoin. Les abréviations sont en anglais.
+
+| Bloc | Rôle | Exemples |
+|---|---|---|
+| 1. GÉO | Zone couverte, la même que *Périmètre géographique* | `US`, `EZ`, `DE` |
+| 2. PRODUCTEUR | Qui produit la donnée. Une seule abréviation par producteur ; chaque Fed régionale est un producteur | `BLS`, `FED` (Board et FOMC), `NYFED`, `ATLFED` |
+| 3. SÉRIE | La donnée ou le type de document | `CPI`, `FFR`, `SPEECH` |
+| 4. Suffixe (facultatif) | Périmètre | `HEA`, `COR` |
+| | Correction saisonnière | `SA`, `NSA` |
+| | Stade | `FLASH`, `FINAL`, `P1` |
+| | Fonction de l'orateur | `CHAIR` : président de la Fed en exercice à la date du document |
+
+`US-FED-SPEECH-CHAIR` : discours du président de la Fed. `US-FED-SPEECH` : discours des autres membres du Board. Même règle pour les interviews (`US-FED-INTERVIEW-CHAIR`, `US-FED-INTERVIEW`). `CHAIR` désigne la fonction, pas la personne : les discours et interviews d'un gouverneur changent de ligne à partir du jour où il devient président.
+
+Abréviations des Fed régionales : `NYFED` (New York), `ATLFED` (Atlanta), `BOSFED` (Boston), `PHIFED` (Philadelphie), `CLEFED` (Cleveland), `RICFED` (Richmond), `CHIFED` (Chicago), `STLFED` (St. Louis), `MINFED` (Minneapolis), `KCFED` (Kansas City), `DALFED` (Dallas), `SFFED` (San Francisco). Une Fed régionale n'a une ligne pour un type de document que si ces documents sont disponibles.
+
 ## Vérification
 
 `npm run db:verify` :

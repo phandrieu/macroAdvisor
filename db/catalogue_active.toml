@@ -1,0 +1,6 @@
+# Catalogue actif : la seule version du classeur que le projet doit utiliser.
+# Le classeur (anciennement « Data Table ») n'est pas dans Git : voir data/README.md.
+# Pour passer à une nouvelle version : changer ces trois lignes, puis lancer « python -m db catalogue ».
+file = "Data Catalogue - Fixed Income - v5.xlsx"
+sha256 = "2a616b6746ed0208fd4f83fda4cb83ed60fb69bef275491b0083af81c9f98971"
+approved = 2026-12-27

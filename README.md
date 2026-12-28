@@ -123,6 +123,8 @@ La CI ([tests.yml](.github/workflows/tests.yml)) lance `npm test` et `npm run bu
 
 ## Données
 
+Le catalogue de données (*Data Catalogue - Fixed Income*, anciennement *Data Table*) n'est pas dans ce dépôt public : voir [où le trouver et pourquoi](data/README.md).
+
 Les [CSV de recherche](data/research/) sont inclus dans le clone. Ils donnent les indicateurs de synthèse des 209 émetteurs et les poids des 211 constituants du benchmark. Le fichier [positions.csv](data/research/positions.csv) contient 12 positions fictives. Le portefeuille est entièrement fictif. Le [dictionnaire](data/research/README.md) précise les colonnes, leurs unités et le traitement des données manquantes. Placez les exports dont l’usage est limité dans `data/local/`, en dehors du front public et selon les droits des sources. Gardez les clés d’API (modèles, fournisseurs de données) dans l’environnement de votre serveur ou de votre script local, jamais dans le code.
 
 Pour un export ponctuel des taux souverains, `python3 -m backend.download_bonds --maturity 2Y 10Y --countries FR DE` télécharge un an de clôtures quotidiennes depuis Bonds API (pays US, FR, DE, GB, RU ; échéances de 1M à 50Y). Il écrit `data/local/bonds_api_<pays>_<échéance>.csv`, avec une colonne `Date` et le taux en %. La clé vient de `BONDS_API_KEY`, ou est demandée sans écho. `--show` relit les CSV déjà téléchargés sans appeler l'API. Ces fichiers restent locaux : ils ne sont pas chargés en base.

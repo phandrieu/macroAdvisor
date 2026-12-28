@@ -1,6 +1,6 @@
 # Accès API des séries Fixed Income
 
-[api_sources.json](api_sources.json) donne, pour chacune des 22 séries du tableau « Data Table - Fixed Income - ALL », la route d'accès, l'unité, la licence et un appel de contrôle. Les appels ont été faits le 14 décembre 2026.
+[api_sources.json](api_sources.json) donne, pour chacune des 22 séries du catalogue *Data Catalogue - Fixed Income* (anciennement *Data Table*), la route d'accès, l'unité, la licence et un appel de contrôle. Les appels ont été faits le 14 décembre 2026.
 
 ## Ce que contient chaque entrée
 

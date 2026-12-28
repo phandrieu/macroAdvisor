@@ -3,6 +3,7 @@
     python3 -m db migrate                applique les migrations
     python3 -m db load [--xlsx X --docx Y]  charge le classeur et la note (data/local/sources/)
     python3 -m db verify [--xlsx X]      compare la base au classeur
+    python3 -m db catalogue              contrôle le catalogue actif (version, nomenclature), sans base
     python3 -m db setup                  migrate + load + verify
     python3 -m db agent-user             crée ou met à jour le login lecture seule des agents
     python3 -m db status                 migrations appliquées et volumes
@@ -39,6 +40,14 @@ def cmd_verify(args):
     with connect() as conn:
         if verify(conn, args.xlsx):
             sys.exit(1)
+
+
+def cmd_catalogue(_args):
+    from .catalogue import run
+
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # console Windows : accents et flèches
+    sys.exit(1 if run() else 0)
 
 
 def cmd_setup(args):
@@ -116,6 +125,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m db", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name, func in (("migrate", cmd_migrate), ("load", cmd_load), ("verify", cmd_verify), ("setup", cmd_setup),
+                       ("catalogue", cmd_catalogue),
                        ("agent-user", cmd_agent_user), ("status", cmd_status), ("docs", cmd_docs)):
         p = sub.add_parser(name)
         p.add_argument("--xlsx", default=DEFAULT_XLSX)

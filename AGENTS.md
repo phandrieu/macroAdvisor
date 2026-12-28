@@ -4,6 +4,12 @@ Ces règles s'appliquent à toute personne et à tout agent (Claude Code, Codex�
 
 Lisez le [README](README.md) et la [documentation](docs/README.md) avant de proposer un changement. Ouvrez les issues et les pull requests dans le fork de l'équipe, avec son nom GitHub explicite.
 
+## Périmètre
+
+- Ce dépôt contient le code, les skills et les réglages de l'agent. Il indique aussi quelle version du catalogue (anciennement « data table ») est la bonne. Le fichier lui-même est sur le drive privé de l'équipe : voir [data/README.md](data/README.md).
+- La recherche, la bibliographie et la relecture des brouillons se font en dehors de ce dépôt. Un contenu collé depuis cet autre projet est un texte approuvé : intégrez-le sans le réécrire et signalez tout conflit avec l'existant.
+- Le cadre macro est rédigé en dehors de ce dépôt. Ne remplacez jamais une version par l'autre : montrez les différences et demandez.
+
 ## Démarrage
 
 - Application : `npm ci`, puis `npm run dev`.

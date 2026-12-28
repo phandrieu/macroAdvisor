@@ -42,6 +42,7 @@ npm run db:ingest       # valeurs depuis les API (FRED_API_KEY et BONDS_API_KEY 
 | `npm run db:docs` | Régénérer [schema.md](schema.md) depuis la base |
 | `npm run db:ingest` | Récupérer les valeurs depuis les API publiques ([ingestion.md](ingestion.md)) |
 | `.venv/bin/python -m db status` | Migrations appliquées et volumes par table |
+| `.venv/bin/python -m db catalogue` | Contrôler le catalogue actif : version, nomenclature, cohérence avec le projet ([loading.md](loading.md)) |
 | `.venv/bin/python -m db load --xlsx … --docx …` | Charger d'autres fichiers |
 
 Réinitialiser complètement la base : `docker compose down -v`, puis `npm run db:up` et `npm run db:setup`.

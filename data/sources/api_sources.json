@@ -1,5 +1,5 @@
 {
-  "description": "Accès API des 22 séries du tableau « Data Table - Fixed Income - ALL » (v2 et v3, mêmes codes). Une entrée par code D-XXXX.",
+  "description": "Accès API des 22 séries du catalogue « Data Catalogue - Fixed Income » (anciennement « Data Table » ; testé avec les v2 et v3, mêmes codes). Une entrée par code D-XXXX.",
   "teste_le": "2026-12-14",
   "conventions": {
     "statut_acces": "direct = la série du tableau elle-même ; substitut = série gratuite la plus proche, différente de la série du tableau ; aucun = pas d'accès gratuit compatible avec la licence",

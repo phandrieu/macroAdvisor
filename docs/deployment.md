@@ -109,7 +109,7 @@ $c ps                                   # état des services
 $c logs -f --tail 100 chat              # journaux du chat
 $c logs --tail 50 ingest                # dernière passe d'ingestion
 $c run --rm tools python -m db status   # migrations et volumes
-$c run --rm tools python -m db ingest --series D-0154 --force   # forcer une série
+$c run --rm tools python -m db ingest --series D-1007 --force   # forcer une série (US-BLS-NFP-P1)
 $c logs --tail 50 engine                # dernier régime calculé
 $c run --rm tools python -m engine run --as-of 2026-06-17       # régime à une date passée
 $c run --rm tools python -m engine backtest                     # recalculer le back-test tout de suite

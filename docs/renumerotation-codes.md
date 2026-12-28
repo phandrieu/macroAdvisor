@@ -1,98 +1,68 @@
-# Renuméroter les codes `D-XXXX` : fichiers concernés
+# Renumérotation des codes `D-XXXX`
 
-**Statut : inventaire du 28/12/2026. Rien n'a encore été renuméroté.**
+**Statut : faite dans le code et testée sur une copie de la base. Le catalogue v6 porte les nouveaux codes.**
 
-Les 22 codes actuels ont été attribués à titre d'exemple. Ce document liste tout ce qui les contient, pour les remplacer sans en oublier. Le format `D-XXXX` ne change pas, seuls les numéros changent. Si le format devait changer un jour, voir la section 8.
+Les 22 premiers codes avaient été attribués à titre d'exemple. Ils ont été remplacés par une suite continue à partir de `D-1001`, dans l'ordre des lignes du catalogue. Le format `D-XXXX` ne change pas.
 
-Dans le dépôt : **33 fichiers, 270 mentions** (sans compter ce document).
+## Correspondance
 
-## 1. Fichiers qui font fonctionner le projet (5)
-
-Un code oublié ici donne une donnée absente ou fausse.
-
-| Fichier | Mentions | Rôle des codes |
+| Ancien code | Nouveau code | Identifiant |
 |---|---|---|
-| `engine/rules.toml` | 38 | Séries lues par chaque signal du moteur de régime |
-| `engine/backtest.py` | 7 | Séries qui mesurent le résultat du back-test |
-| `db/ingest/routes.py` | 23 | Où récupérer chaque série |
-| `data/sources/api_sources.json` | 31 | Accès API de chaque série |
-| `frontend/dashboard/layout.ts` | 8 | Widgets affichés par défaut sur le Desk |
+| `D-0001` | `D-1001` | `US-BLS-CPI-HEA-SA` |
+| `D-0002` | `D-1002` | `US-BLS-CPI-HEA-NSA` |
+| `D-0003` | `D-1003` | `US-BLS-CPI-COR-SA` |
+| `D-0004` | `D-1004` | `US-BLS-CPI-COR-NSA` |
+| `D-0016` | `D-1005` | `EZ-ESTAT-HICP-FLASH` |
+| `D-0017` | `D-1006` | `EZ-ESTAT-HICP-FINAL` |
+| `D-0154` | `D-1007` | `US-BLS-NFP-P1` |
+| `D-0093` | `D-1008` | `US-ISM-PMIMFG` |
+| `D-0253` | `D-1009` | `US-FED-FFR` |
+| `D-0263` | `D-1010` | `EZ-ECB-DFR` |
+| `D-0264` | `D-1011` | `EZ-ECB-ESTR` |
+| `D-0381` | `D-1012` | `DE-EUREX-FGBL` |
+| `D-0349` | `D-1013` | `US-OTC-UST10Y` |
+| `D-0396` | `D-1014` | `US-CBOE-TNX` |
+| `D-0397` | `D-1015` | `US-UST-PAR10Y` |
+| `D-0375` | `D-1016` | `US-CBOT-ZN` |
+| `D-0234` | `D-1017` | `IT-CALC-BTPBUND10Y` |
+| `D-0189` | `D-1018` | `US-NYFED-ACMTP10Y` |
+| `D-0152` | `D-1019` | `US-ATLFED-GDPNOW` |
+| `D-0075` | `D-1020` | `GLOBAL-ICE-BRENT` |
+| `D-0395` | `D-1021` | `GLOBAL-NYMEX-BRENT` |
+| `D-0133` | `D-1022` | `DE-ZEW-SENTIMENT` |
 
-## 2. Exemples et commentaires dans le code (3)
+Deux identifiants ont aussi changé : `EZ-BCE-DFR` est devenu `EZ-ECB-DFR`, et `EZ-BCE-ESTR` est devenu `EZ-ECB-ESTR`.
 
-| Fichier | Mentions | Contenu |
-|---|---|---|
-| `mcp/tools.ts` | 1 | Exemple montré à l'agent dans la description d'un outil |
-| `db/__main__.py` | 2 | Exemple dans l'aide des commandes |
-| `db/mappings.py` | 2 | Exemple dans un commentaire (deux codes sans ligne au catalogue) |
+## Règles
 
-## 3. Tests (12)
+- Un code attribué ne change plus et n'est jamais réutilisé, même si sa ligne est supprimée.
+- Prochain code libre : `D-1025`.
+- Dans le code du projet, l'identifiant est écrit à côté du code. `python -m db catalogue` contrôle ces paires dans `engine/rules.toml`, `engine/backtest.py`, `db/ingest/routes.py` et `frontend/dashboard/layout.ts`.
 
-| Fichier | Mentions |
+## Où se trouve la correspondance
+
+| Où | Rôle |
 |---|---|
-| `server/dashboard.test.ts` | 26 |
-| `test/test_engine.py` | 14 |
-| `frontend/dashboard/format.test.ts` | 13 |
-| `test/test_db_integration.py` | 12 (dont 11 fois le code fictif `D-9999`) |
-| `test/test_db_catalogue.py` | 11 (codes fictifs) |
-| `test/test_db_mappings.py` | 7 |
-| `frontend/app/palette.test.ts` | 6 |
-| `frontend/dashboard/layout.test.ts` | 5 |
-| `mcp/smoke.ts` | 5 |
-| `test/test_engine_backtest.py` | 5 |
-| `mcp/tools.test.ts` | 3 |
-| `test/test_db_ingest.py` | 2 |
+| [`db/renumbering.py`](../db/renumbering.py) | Traduit les anciens codes quand on charge le classeur de revue et la note |
+| [`db/migrations/0013_renumbering.sql`](../db/migrations/0013_renumbering.sql) | Remplace les codes dans une base existante et garde la correspondance dans `catalog.code_change` |
 
-## 4. Documentation (9)
+Avec une base, un test d'intégration rejoue le remplacement sur des données existantes. [`test/test_db_renumbering.py`](../test/test_db_renumbering.py) vérifie que les deux tables sont identiques et qu'aucun ancien code ne reste dans le moteur, l'ingestion, le site et le serveur.
 
-| Fichier | Mentions |
+## Ce qui garde les anciens codes
+
+| Où | Pourquoi |
 |---|---|
-| `docs/database/ingestion.md` | 23 |
-| `docs/engine.md` | 7 |
-| `docs/database/schema.md` | 4 (généré : `npm run db:docs`) |
-| `docs/agents.md` | 2 |
-| `docs/dashboard.md` | 1 |
-| `docs/deployment.md` | 1 |
-| `docs/database/architecture.md` | 1 |
-| `docs/database/loading.md` | 1 |
-| `docs/database/point-in-time.md` | 1 |
+| Migrations `0003`, `0006` et `0008` | Une migration appliquée ne se modifie jamais ; `0013` corrige leurs textes dans la base |
+| Catalogue v5, classeur de revue, note de revue | Documents historiques |
+| `agent_surprise_V0.ipynb` (3 mentions) | À voir avec son auteur |
+| Conversations enregistrées avec l'Assistant | Anciennes réponses, non modifiées |
+| Desk personnalisé (cookie de session) | Peut afficher une erreur jusqu'à la fermeture du navigateur |
 
-## 5. À ne pas modifier (3)
+Les taux 10 ans qui composent l'écart `D-1017` (`IT-CALC-BTPBUND10Y`) n'avaient pas de ligne au catalogue, seulement un ancien code. La v6 leur en donne une :
 
-`db/migrations/0003_catalog.sql` (2), `0006_review.sql` (1) et `0008_agent.sql` (2). Une migration déjà appliquée ne se modifie jamais. Une **nouvelle migration** remplacera les codes dans la base et corrigera ces textes d'exemple.
-
-## 6. Autres fichiers à modifier
-
-**Notebook**
-
-`agent_surprise_V0.ipynb` (3 mentions, 1 fichier) : codes cités dans le code d'une cellule. À voir avec son auteur.
-
-**Version du catalogue** : `db/catalogue_active.toml` ne contient aucun code, mais il désigne la v5. Il doit passer à la v6 en même temps, sinon `python -m db catalogue` compare les nouveaux codes à l'ancien catalogue.
-
-## 7. En dehors du dépôt
-
-| Où | Ce qui contient les codes | Conséquence |
+| Ancien code | Nouveau code | Identifiant |
 |---|---|---|
-| Base PostgreSQL | Codes des séries et de leurs relations | Nouvelle migration. Les valeurs restent attachées : elles utilisent une clé interne, pas le code |
-| Base PostgreSQL | Revue (`review.cell_review.object_code`) et textes des remarques | À traduire aussi dans la migration |
-| Base PostgreSQL | Résultats enregistrés du moteur et du back-test | À recalculer |
-| Catalogue v5 | *Données* : 30 mentions ; *Bibliographie* : 40 | À changer dans la v6, jamais dans la v5 |
-| Classeur de revue | Environ 1 640 mentions | Document historique, à ne pas modifier. Le chargement devra traduire les anciens codes |
-| Note de revue | 1 mention | Document historique, à ne pas modifier |
-| Navigateur | Widgets personnalisés du Desk (cookie de session) | Peuvent afficher une erreur jusqu'à la fermeture du navigateur |
-| Conversations enregistrées avec l'Assistant | Codes cités dans les anciennes réponses | Resteront avec les anciens codes |
+| `D-0361` | `D-1023` | `IT-OTC-BTP10Y` |
+| `D-0355` | `D-1024` | `DE-OTC-BUND10Y` |
 
-## 8. Seulement si le format change
-
-`db/catalogue.py`, `db/mappings.py`, les contraintes de la base (par une nouvelle migration), `server/chat.ts`, et les textes qui citent `D-XXXX` : `docs/database/loading.md`, `docs/engine.md`, `docs/agent-superviseur.md`, `db/load.py`, `engine/rules.toml`, `engine/store.py`, `data/sources/api_sources.json`.
-
-## Risques
-
-1. **Le chargement lit encore les anciens codes**, dans le classeur de revue. Dans une base vide, il les recréerait. Dans une base déjà renumérotée, il échouerait, car l'*Identifiant* existe déjà. Il faut une table de correspondance ancien code → nouveau code avant toute renumérotation. Un code non traduit dans la revue perdrait son lien avec la série, sans message d'erreur.
-2. **Changement partiel.** Le code, les tests et la migration doivent changer dans le même commit.
-3. **Confusion entre ancien et nouveau.** Les nouveaux codes commencent à `D-1001`, ce qui évite qu'un ancien code désigne une autre donnée.
-
-## Non vérifié
-
-- La base PostgreSQL du site et la base locale : contenu déduit du code, non consulté.
-- Le coffre Obsidian et le projet de recherche sur claude.ai, qui citent peut-être ces codes.
+Ils ne sont pas dans la table de traduction : la base ne contient pas encore ces deux séries, et la revue garde leurs anciens codes.

@@ -37,13 +37,13 @@ export const SIZES: Record<WidgetKind, { w: number; h: number; minW: number; min
 };
 
 export const DEFAULT_LAYOUT: Widget[] = [
-  { kind: 'stat', id: 's1', x: 0, y: 0, w: 3, h: 5, series: 'D-0397', range: '1M' },
-  { kind: 'stat', id: 's2', x: 3, y: 0, w: 3, h: 5, series: 'D-0234', range: '1M' },
-  { kind: 'stat', id: 's3', x: 6, y: 0, w: 3, h: 5, series: 'D-0264', range: '1M' },
-  { kind: 'stat', id: 's4', x: 9, y: 0, w: 3, h: 5, series: 'D-0075', range: '1M' },
-  { kind: 'chart', id: 'c1', x: 0, y: 5, w: 8, h: 11, title: '10-year yields, US and Germany', series: ['D-0397', 'D-0381'], range: '1Y', delta: false },
+  { kind: 'stat', id: 's1', x: 0, y: 0, w: 3, h: 5, series: 'D-1015', range: '1M' },  // US-UST-PAR10Y
+  { kind: 'stat', id: 's2', x: 3, y: 0, w: 3, h: 5, series: 'D-1017', range: '1M' },  // IT-CALC-BTPBUND10Y
+  { kind: 'stat', id: 's3', x: 6, y: 0, w: 3, h: 5, series: 'D-1011', range: '1M' },  // EZ-ECB-ESTR
+  { kind: 'stat', id: 's4', x: 9, y: 0, w: 3, h: 5, series: 'D-1020', range: '1M' },  // GLOBAL-ICE-BRENT
+  { kind: 'chart', id: 'c1', x: 0, y: 5, w: 8, h: 11, title: '10-year yields, US and Germany', series: ['D-1015', 'D-1012'], range: '1Y', delta: false },  // US-UST-PAR10Y ; DE-EUREX-FGBL
   { kind: 'regime', id: 'r1', x: 8, y: 5, w: 4, h: 11 },
-  { kind: 'chart', id: 'c2', x: 0, y: 16, w: 4, h: 10, title: 'Policy rates', series: ['D-0253', 'D-0263'], range: '5Y', delta: false },
+  { kind: 'chart', id: 'c2', x: 0, y: 16, w: 4, h: 10, title: 'Policy rates', series: ['D-1009', 'D-1010'], range: '5Y', delta: false },  // US-FED-FFR ; EZ-ECB-DFR
   { kind: 'feed', id: 'f1', x: 4, y: 16, w: 4, h: 10 },
   { kind: 'agent', id: 'a1', x: 8, y: 16, w: 4, h: 10, title: 'Rates desk brief', prompt: "Summarise the latest moves in US and euro-area 10-year yields and the BTP–Bund spread over the past month, with sources and dates, and say how they fit the engine's current macro regime (get_regime)." },
 ];

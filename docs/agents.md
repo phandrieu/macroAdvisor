@@ -46,7 +46,7 @@ Node 24 ou plus récent est nécessaire : le serveur est en TypeScript, exécut�
 | `overview` | Contenu de la base, mode d'emploi, volumes, erreurs certaines de la revue, questions ouvertes. **À appeler en premier.** | aucun |
 | `search` | Recherche plein texte en français (accents ignorés) dans les séries, constats, recommandations, revue et note. Syntaxe web : `"expression"`, `OR`, `-exclu`. Si la recherche en ET ne trouve rien, elle repasse en OU (`match_mode`). | `query`, `limit` |
 | `list_series` | Liste filtrable des séries avec unité, fréquence, révisions, droits, nombre de vintages et avertissements | `geo_zone`, `regime`, `priority`, `with_values_only` |
-| `describe_series` | Fiche complète d'une série : définition, unité, calendrier, révisions, fournisseur et droits, codes, liens, séries liées, cellules à vérifier, constats, résultats envisagés, route d'ingestion (`source` : direct ou substitut) et valeurs stockées | `series` (code `D-0001`, identifiant ou code officiel) |
+| `describe_series` | Fiche complète d'une série : définition, unité, calendrier, révisions, fournisseur et droits, codes, liens, séries liées, cellules à vérifier, constats, résultats envisagés, route d'ingestion (`source` : direct ou substitut) et valeurs stockées | `series` (code `D-1001`, identifiant ou code officiel) |
 | `get_observations` | Valeurs **point-in-time** connues à `as_of`. `status = no_data` si rien n'était connu | `series`, `as_of` (ISO 8601 avec fuseau), `start`, `end`, `limit` (100 par défaut) |
 | `get_revisions` | Toutes les publications d'une période de référence | `series`, `period` |
 | `get_surprises` | Surprise S = A − C⁻ (première publication moins dernier consensus avant publication) | `series`, `start`, `end` |
@@ -86,7 +86,7 @@ Chaque réponse est un JSON. Les fonctions renvoient un `status` (`ok`, `not_fou
 Exemple avec `psql` :
 
 ```sh
-psql "$AGENT_DATABASE_URL" -c "SELECT agent.describe_series('D-0001')"
+psql "$AGENT_DATABASE_URL" -c "SELECT agent.describe_series('D-1001')"
 ```
 
 Le login a `search_path = agent, public`, ce qui permet d'écrire `SELECT overview();`.

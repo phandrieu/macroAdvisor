@@ -49,7 +49,7 @@ ORDER BY period_start DESC;
 Variation dans un même vintage (P1 des NFP de novembre 2026). Un vintage ne stocke que les valeurs nouvelles ou révisées : l'état complet à la date de publication se lit avec `observations_as_of`.
 
 ```sql
-WITH s AS (SELECT series_id FROM catalog.series WHERE code = 'D-0154'),
+WITH s AS (SELECT series_id FROM catalog.series WHERE code = 'D-1007'),  -- US-BLS-NFP-P1
      v AS (SELECT min(v.available_at) AS published          -- première publication de novembre
            FROM obs.vintage v JOIN obs.observation o USING (vintage_id), s
            WHERE v.series_id = s.series_id AND o.period_start = date '2026-11-01')

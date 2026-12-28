@@ -18,13 +18,13 @@ On ne réécrit pas une décision passée. Si elle change, on en ajoute une nouv
 
 ## 2026-12-28 : renuméroter les codes du catalogue
 
-- **Statut** : retenue, pas encore appliquée
+- **Statut** : retenue, appliquée
 - **Question** : que faire des codes `D-XXXX`, attribués à titre d'exemple ?
 - **Options** : garder les 22 codes et fixer une règle pour les suivants ; tout renuméroter ; réserver des plages par thème.
 - **Choix** : tout renuméroter à partir de `D-1001`, au même format, dans une branche séparée.
 - **Raisons** : une suite sans trou ; un ancien code ne peut pas désigner une autre donnée ; plus simple avant d'ajouter les lignes de la Fed.
-- **Code ou identifiant** : un programme utilise le code, permanent ; une personne ou le Strategist voit aussi l'identifiant. Dans le code du projet, l'identifiant est écrit en commentaire à côté du code, et un contrôle vérifiera chaque paire.
-- **Fichiers concernés** : [renumerotation-codes.md](renumerotation-codes.md).
+- **Code ou identifiant** : un programme utilise le code, permanent ; une personne ou le Strategist voit aussi l'identifiant. Dans le code du projet, l'identifiant est écrit en commentaire à côté du code, et un contrôle vérifie les paires.
+- **Correspondance et détail** : [renumerotation-codes.md](renumerotation-codes.md).
 
 ## 2026-12-27 : partage du catalogue avec l'équipe
 

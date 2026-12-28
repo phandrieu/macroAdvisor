@@ -8,7 +8,7 @@
     python3 -m db agent-user             crée ou met à jour le login lecture seule des agents
     python3 -m db status                 migrations appliquées et volumes
     python3 -m db docs                   régénère docs/database/schema.md
-    python3 -m db ingest [--series D-0001,D-0154] [--force] [--every HEURES]
+    python3 -m db ingest [--series D-1001,D-1007] [--force] [--every HEURES]
                                          récupère les valeurs depuis les API (FRED, Eurostat, BCE…)
 """
 

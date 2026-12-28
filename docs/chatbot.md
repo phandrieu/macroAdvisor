@@ -89,7 +89,7 @@ Ces fichiers contiennent les questions des utilisateurs : ils ne sont jamais com
 | Repli serveur | `fallbacks: "default"` (bêta `server-side-fallback-2026-07-01`) | Si Opus refuse une demande, l'API la rejoue sur le modèle de repli prévu pour ce motif. Un refus restant est signalé à l'utilisateur. |
 | Cache de prompt | `cache_control` sur le prompt système | Le prompt système (consignes et bibliothèque OpenUI) pèse environ 14 000 jetons et ne change qu'avec la date du jour. Il est mis en cache. |
 
-Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, communes avec le serveur MCP (dont la consigne de passer par `get_regime` pour le régime et de ne jamais en modifier un score), puis les règles du chat (`CHAT_RULES` dans `server/chat.ts` : citer série, période, date de publication et unité, recopier les avertissements, ne rien inventer), puis la grammaire OpenUI générée par `openuiChatLibrary.prompt()`. La date du jour est ajoutée dans un bloc séparé, après le point de cache.
+Le prompt système réunit trois parties : `INSTRUCTIONS` de `mcp/tools.ts`, communes avec le serveur MCP (dont la consigne de passer par `get_regime` pour le régime et de ne jamais en modifier un score, et celle de nommer une série par son code et son identifiant), puis les règles du chat (`CHAT_RULES` dans `server/chat.ts` : citer série, période, date de publication et unité, recopier les avertissements, ne rien inventer), puis la grammaire OpenUI générée par `openuiChatLibrary.prompt()`. La date du jour est ajoutée dans un bloc séparé, après le point de cache.
 
 ## Front
 

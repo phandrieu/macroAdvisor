@@ -28,11 +28,11 @@ UTC = dt.timezone.utc
 # Proxy de marché de chaque segment évalué. legs : (code du catalogue, coefficient) ; unit : unité du niveau.
 # Les pentes reprennent la construction du moteur (us_curve_proxy_bp : 10 ans − taux directeur, faute de 2 ans).
 MARKETS: dict[str, dict] = {
-    "us_duration": {"label": "UST 10y yield", "legs": [("D-0397", 1)], "unit": "%", "direction": -1},
-    "us_curve": {"label": "UST 10y − fed funds upper bound", "legs": [("D-0397", 1), ("D-0253", -1)], "unit": "%", "direction": 1},
-    "eu_duration": {"label": "Bund 10y yield (Bundesbank curve, substitute)", "legs": [("D-0381", 1)], "unit": "%", "direction": -1},
-    "eu_curve": {"label": "Bund 10y − ECB deposit rate", "legs": [("D-0381", 1), ("D-0263", -1)], "unit": "%", "direction": 1},
-    "eu_periphery": {"label": "BTP–Bund 10y spread", "legs": [("D-0234", 1)], "unit": "bp", "direction": -1},
+    "us_duration": {"label": "UST 10y yield", "legs": [("D-1015", 1)], "unit": "%", "direction": -1},  # US-UST-PAR10Y
+    "us_curve": {"label": "UST 10y − fed funds upper bound", "legs": [("D-1015", 1), ("D-1009", -1)], "unit": "%", "direction": 1},  # US-UST-PAR10Y ; US-FED-FFR
+    "eu_duration": {"label": "Bund 10y yield (Bundesbank curve, substitute)", "legs": [("D-1012", 1)], "unit": "%", "direction": -1},  # DE-EUREX-FGBL
+    "eu_curve": {"label": "Bund 10y − ECB deposit rate", "legs": [("D-1012", 1), ("D-1010", -1)], "unit": "%", "direction": 1},  # DE-EUREX-FGBL ; EZ-ECB-DFR
+    "eu_periphery": {"label": "BTP–Bund 10y spread", "legs": [("D-1017", 1)], "unit": "bp", "direction": -1},  # IT-CALC-BTPBUND10Y
 }
 TO_BP = {"%": 100.0, "bp": 1.0}
 

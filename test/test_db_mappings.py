@@ -75,8 +75,8 @@ class ParserTests(unittest.TestCase):
 
     def test_relations_detect_inputs_and_mentions(self):
         remark = "Entrées : D-0361 (taux BTP) et D-0355 (taux Bund). Voir aussi US-BLS-CPI-HEA-NSA."
-        self.assertEqual(m.parse_relations("D-0234", remark, {"US-BLS-CPI-HEA-NSA": "D-0002"}),
-                         [("D-0002", "mentioned"), ("D-0355", "input"), ("D-0361", "input")])
+        self.assertEqual(m.parse_relations("D-1017", remark, {"US-BLS-CPI-HEA-NSA": "D-1002"}),
+                         [("D-0355", "input"), ("D-0361", "input"), ("D-1002", "mentioned")])
 
     def test_cell_refs_expand_continuations(self):
         self.assertEqual(m.parse_cell_refs("Variables!F22;Données!U3,U5"),

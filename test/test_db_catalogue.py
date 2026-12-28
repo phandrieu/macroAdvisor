@@ -1,6 +1,7 @@
 """Tests du contrôle du catalogue actif, avec des lignes fictives (le classeur n'est pas dans Git)."""
 
 import contextlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -89,6 +90,26 @@ class ProjectTests(unittest.TestCase):
     def test_unit_difference_is_a_note(self):
         self.assertEqual(catalogue.unit_notes([row()], [{"code": "D-0001", "unit": "pct_per_year"}]), [])
         self.assertEqual(len(catalogue.unit_notes([row()], [{"code": "D-0001", "unit": "points"}])), 1)
+
+
+class PairTests(unittest.TestCase):
+    IDS = {"D-1001": "US-AAA-CPI", "D-1002": "US-AAA-CPI-SA"}
+
+    def test_code_needs_its_identifier_on_the_line(self):
+        good = 'source = "D-1001"  # US-AAA-CPI : note\nx: ["D-1001", "D-1002"],  // US-AAA-CPI ; US-AAA-CPI-SA\n# D-1001 cité'
+        self.assertEqual(catalogue.check_pairs("f", good, self.IDS), [])
+        self.assertIn("accompagné", catalogue.check_pairs("f", 'source = "D-1001"', self.IDS)[0])
+        self.assertIn("accompagné", catalogue.check_pairs("f", 'source = "D-1001"  # US-AAA-CPI-SA', self.IDS)[0])
+        self.assertIn("ordre", catalogue.check_pairs("f", 'x: ["D-1001", "D-1002"],  // US-AAA-CPI-SA ; US-AAA-CPI', self.IDS)[0])
+        self.assertIn("absent", catalogue.check_pairs("f", 'source = "D-0001"  # US-AAA-CPI', self.IDS)[0])
+
+    def test_project_files_are_paired(self):
+        series = json.loads(catalogue.API_SOURCES.read_text(encoding="utf-8"))["series"]
+        identifiers = {entry["code"]: entry["identifiant"] for entry in series}
+        for name in catalogue.PAIRED_FILES:
+            content = (catalogue.ROOT / name).read_text(encoding="utf-8")
+            self.assertRegex(content, r"D-\d{4}")
+            self.assertEqual(catalogue.check_pairs(name, content, identifiers), [])
 
 
 class VersionTests(unittest.TestCase):

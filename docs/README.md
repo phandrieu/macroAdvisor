@@ -6,7 +6,7 @@
 | [../AGENTS.md](../AGENTS.md) | contributeurs et agents de code | Consignes : tests obligatoires, documentation, données, commits |
 | [technologies.md](technologies.md) | tout le monde | Technologies utilisées : rôle, emplacement, état, licence |
 | [decisions.md](decisions.md) | tout le monde | Journal des décisions techniques : options, choix, raisons |
-| [renumerotation-codes.md](renumerotation-codes.md) | développeurs | Inventaire des fichiers concernés par la renumérotation des codes `D-XXXX` |
+| [renumerotation-codes.md](renumerotation-codes.md) | développeurs | Correspondance entre anciens et nouveaux codes `D-XXXX`, et règles des codes |
 | [database/README.md](database/README.md) | développeurs | Installer, charger et vérifier la base, commandes, variables |
 | [database/architecture.md](database/architecture.md) | développeurs, analystes | Schémas, diagramme d'ensemble, choix de conception |
 | [database/schema.md](database/schema.md) | développeurs, agents | Référence complète générée depuis la base |

@@ -419,7 +419,7 @@ class EngineTests(FixtureSeriesCase):
                                         for s in result["segments"]]})
         ust = [Obs(d.date(), d.date(), v) for d, v in zip(grid, [4.00, 3.80, 3.90])]   # −20 pb puis +10 pb
         backtest = {"rules_version": rules["meta"]["version"], "grid": grid, "points": points,
-                    "outcomes": outcomes(points, {"D-0397": ust}), "method": method(rules, grid)}
+                    "outcomes": outcomes(points, {"D-1015": ust}), "method": method(rules, grid)}
         backtest_id = save_backtest(self.conn, backtest, "test", keep=10)
 
         self.cur.execute("SET LOCAL ROLE macro_agent_ro")
@@ -460,6 +460,32 @@ class EngineTests(FixtureSeriesCase):
         self.assertEqual(self.cur.fetchone()[0], "no_data")
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             self.cur.execute("DELETE FROM engine.backtest_run")
+
+
+@unittest.skipUnless(AVAILABLE, "PostgreSQL non joignable ou psycopg absent")
+class RenumberingTests(FixtureSeriesCase):
+    def test_migration_replaces_codes_in_a_filled_database(self):
+        """Rejoue le remplacement de la migration 0013 sur des données qui portent les anciens codes."""
+        from db.migrate import MIGRATIONS
+
+        sql = (MIGRATIONS / "0013_renumbering.sql").read_text(encoding="utf-8")
+        block = sql[sql.index("DO $$"):sql.index("END $$;") + len("END $$;")]
+        # Une base chargée contient déjà les nouveaux codes : on les écarte le temps du test.
+        self.cur.execute("UPDATE catalog.series SET code = 'D-8' || right(code, 3), identifier = 'XX-' || identifier WHERE code LIKE 'D-1%'")
+        self.vintage("2026-10-02 12:30+00", "p1", {"2026-09-01": 159150})
+        self.cur.execute("UPDATE catalog.series SET code = 'D-0263', identifier = 'EZ-BCE-DFR', "
+                         "name = 'Voir D-0397 et D-0355' WHERE series_id = %s", (self.nfp,))
+        self.cur.execute("INSERT INTO engine.regime_run (as_of, rules_version, result) "
+                         "VALUES ('1901-01-31', 'test', '{\"sources\": [\"D-0397\", \"D-0001\"], \"score\": 2}') RETURNING run_id")
+        run_id = self.cur.fetchone()[0]
+        for _ in range(2):  # rejouer ne change plus rien
+            self.cur.execute(block)
+            self.cur.execute("SELECT code, identifier, name FROM catalog.series WHERE series_id = %s", (self.nfp,))
+            self.assertEqual(self.cur.fetchone(), ("D-1010", "EZ-ECB-DFR", "Voir D-1015 et D-0355"))
+            self.cur.execute("SELECT result FROM engine.regime_run WHERE run_id = %s", (run_id,))
+            self.assertEqual(self.cur.fetchone()[0], {"sources": ["D-1015", "D-1001"], "score": 2})
+        self.cur.execute("SELECT value FROM obs.observations_as_of(%s, '2026-10-15')", (self.nfp,))
+        self.assertEqual(self.cur.fetchone()[0], 159150)
 
 
 if __name__ == "__main__":

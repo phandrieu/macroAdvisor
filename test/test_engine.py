@@ -66,7 +66,7 @@ class RulesFileTests(unittest.TestCase):
 
     def test_decisions_of_the_team_are_encoded(self):
         specs = {s["id"]: s for s in RULES["signal"]}
-        self.assertEqual(specs["us_policy_rate"]["source"], "D-0253")            # borne haute
+        self.assertEqual(specs["us_policy_rate"]["source"], "D-1009")            # borne haute
         c2 = next(r for r in RULES["rule"] if r["id"] == "C2-desancrage")
         self.assertEqual(c2["status"], "active")
         self.assertTrue(all(c["signal"].startswith("us_be10y") for c in c2["when"]))
@@ -235,21 +235,21 @@ class EndToEndTests(unittest.TestCase):
         core = [100 * (1.03 ** (i / 12)) * (1 + 0.001 * (i % 2)) for i in range(months)]
         daily = 2700
         data = {
-            "D-0002": month_obs(cpi), "D-0004": month_obs(core), "D-0003": month_obs(core),
-            "D-0154": month_obs([150000 + 10 * i for i in range(months)]),       # +10 k emplois par mois
-            "D-0093": month_obs([-4.0 + (i % 3) for i in range(months)]),
-            "D-0253": daily_obs([4.0] * daily), "D-0397": daily_obs([3.0 + i / daily for i in range(daily)]),
-            "D-0189": daily_obs([0.5 + 0.0001 * i for i in range(daily)]),
-            "D-0075": daily_obs([60 + 10 * math.sin(i / 50) for i in range(daily)]),
+            "D-1002": month_obs(cpi), "D-1004": month_obs(core), "D-1003": month_obs(core),
+            "D-1007": month_obs([150000 + 10 * i for i in range(months)]),       # +10 k emplois par mois
+            "D-1008": month_obs([-4.0 + (i % 3) for i in range(months)]),
+            "D-1009": daily_obs([4.0] * daily), "D-1015": daily_obs([3.0 + i / daily for i in range(daily)]),
+            "D-1018": daily_obs([0.5 + 0.0001 * i for i in range(daily)]),
+            "D-1020": daily_obs([60 + 10 * math.sin(i / 50) for i in range(daily)]),
             "input:CLF16OV": month_obs([160000 + 50 * i for i in range(months)]),  # +50 k actifs par mois
             "input:GDPC1MDLR": [Obs(dt.date(2026, 12, 9), dt.date(2026, 12, 9), 2.2)],
             "input:HLW_RSTAR_US": [Obs(dt.date(2026, 7, 1), dt.date(2026, 9, 30), 1.09)],
         }
-        data["D-0152"] = [Obs(dt.date(2026, 10, 1), dt.date(2026, 12, 31), 1.0)]
+        data["D-1019"] = [Obs(dt.date(2026, 10, 1), dt.date(2026, 12, 31), 1.0)]
         return data
 
     def fetch(self, data):
-        return lambda code: Fetched(list(data.get(code, [])), {"substitute": "enquête de Philadelphie"} if code == "D-0093" else {})
+        return lambda code: Fetched(list(data.get(code, [])), {"substitute": "enquête de Philadelphie"} if code == "D-1008" else {})
 
     def test_full_run_computes_what_it_can_and_abstains_elsewhere(self):
         data = self.fake_sources()
@@ -270,7 +270,7 @@ class EndToEndTests(unittest.TestCase):
 
     def test_stale_data_abstains(self):
         data = self.fake_sources()
-        data["D-0002"] = month_obs([100 * 1.035 ** (i / 12) for i in range(160)], last=dt.date(2026, 6, 1))
+        data["D-1002"] = month_obs([100 * 1.035 ** (i / 12) for i in range(160)], last=dt.date(2026, 6, 1))
         result = compute(RULES, self.fetch(data), AS_OF)
         self.assertEqual(result["signals"]["us_cpi_yoy"]["status"], "abstain")
         self.assertIn("périmée", result["signals"]["us_cpi_yoy"]["reason"])
@@ -280,7 +280,7 @@ class EndToEndTests(unittest.TestCase):
         data = self.fake_sources()
 
         def fetch(code):
-            if code == "D-0397":
+            if code == "D-1015":
                 raise RuntimeError("base injoignable")
             return self.fetch(data)(code)
 

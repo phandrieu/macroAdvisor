@@ -112,7 +112,7 @@ Sous `/api/chat/dashboard`, en `GET`, avec une session (voir [auth.md](auth.md))
 | Chemin | Réponse |
 |---|---|
 | `/series` | `{ status, series }` : une ligne par série d'`agent.series`, avec `substitute` quand un avertissement signale un substitut. |
-| `/observations?series=D-0397&range=1Y` | Valeurs connues aujourd'hui, par `agent.get_observations` : `points` (`[date, valeur]`, du plus ancien au plus récent, 5 000 au plus), `last` (période, valeur, disponibilité, vintage), `status`, `warnings`. `range` : `1M`, `3M`, `6M`, `1Y`, `2Y`, `5Y`, `10Y`, `MAX`. |
+| `/observations?series=D-1015&range=1Y` (`US-UST-PAR10Y`) | Valeurs connues aujourd'hui, par `agent.get_observations` : `points` (`[date, valeur]`, du plus ancien au plus récent, 5 000 au plus), `last` (période, valeur, disponibilité, vintage), `status`, `warnings`. `range` : `1M`, `3M`, `6M`, `1Y`, `2Y`, `5Y`, `10Y`, `MAX`. |
 | `/live` | Flux SSE décrit plus haut (`retry: 2000`). |
 
 Toutes les lectures passent par `db.readOnly`, sous le rôle `macro_agent_ro`. Les routes sont sous `/api/chat` pour profiter de la règle Caddy existante, qui transmet sans mise en tampon (`flush_interval -1`).

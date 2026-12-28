@@ -1,5 +1,5 @@
 {
-  "description": "Accès API des 22 séries du catalogue « Data Catalogue - Fixed Income » (anciennement « Data Table » ; testé avec les v2 et v3, mêmes codes). Une entrée par code D-XXXX.",
+  "description": "Accès API des 22 séries du catalogue « Data Catalogue - Fixed Income » (anciennement « Data Table » ; testé avec les v2 et v3, avant la renumérotation des codes). Une entrée par code D-XXXX.",
   "teste_le": "2026-12-14",
   "conventions": {
     "statut_acces": "direct = la série du tableau elle-même ; substitut = série gratuite la plus proche, différente de la série du tableau ; aucun = pas d'accès gratuit compatible avec la licence",
@@ -8,7 +8,7 @@
   },
   "series": [
     {
-      "code": "D-0001",
+      "code": "D-1001",
       "identifiant": "US-BLS-CPI-HEA-SA",
       "statut_acces": "direct",
       "route": {
@@ -33,7 +33,7 @@
       "licence": "Domaine public, citer le BLS"
     },
     {
-      "code": "D-0002",
+      "code": "D-1002",
       "identifiant": "US-BLS-CPI-HEA-NSA",
       "statut_acces": "direct",
       "route": {
@@ -48,7 +48,7 @@
       },
       "vintages": {
         "disponible": true,
-        "route": "FRED API, series_id=CPIAUCNS, mêmes paramètres que D-0001",
+        "route": "FRED API, series_id=CPIAUCNS, mêmes paramètres que D-1001",
         "auth": "FRED_API_KEY",
         "remarque": "Série non révisée : les vintages servent surtout à dater la disponibilité.",
         "teste": true
@@ -58,7 +58,7 @@
       "licence": "Domaine public, citer le BLS"
     },
     {
-      "code": "D-0003",
+      "code": "D-1003",
       "identifiant": "US-BLS-CPI-COR-SA",
       "statut_acces": "direct",
       "route": {
@@ -73,7 +73,7 @@
       },
       "vintages": {
         "disponible": true,
-        "route": "FRED API, series_id=CPILFESL, mêmes paramètres que D-0001",
+        "route": "FRED API, series_id=CPILFESL, mêmes paramètres que D-1001",
         "auth": "FRED_API_KEY",
         "teste": true
       },
@@ -82,7 +82,7 @@
       "licence": "Domaine public, citer le BLS"
     },
     {
-      "code": "D-0004",
+      "code": "D-1004",
       "identifiant": "US-BLS-CPI-COR-NSA",
       "statut_acces": "direct",
       "route": {
@@ -97,7 +97,7 @@
       },
       "vintages": {
         "disponible": true,
-        "route": "FRED API, series_id=CPILFENS, mêmes paramètres que D-0001",
+        "route": "FRED API, series_id=CPILFENS, mêmes paramètres que D-1001",
         "auth": "FRED_API_KEY",
         "teste": true
       },
@@ -106,7 +106,7 @@
       "licence": "Domaine public, citer le BLS"
     },
     {
-      "code": "D-0016",
+      "code": "D-1005",
       "identifiant": "EZ-ESTAT-HICP-FLASH",
       "statut_acces": "direct",
       "route": {
@@ -130,7 +130,7 @@
       "remarque": "Corrige le tableau : prc_hicp_fp (ECOICOP 1) s'arrête en décembre 2025. prc_hicp_fpd (ECOICOP 2, dimension coicop18) le remplace, de janvier 1996 à novembre 2026."
     },
     {
-      "code": "D-0017",
+      "code": "D-1006",
       "identifiant": "EZ-ESTAT-HICP-FINAL",
       "statut_acces": "direct",
       "route": {
@@ -154,7 +154,7 @@
       "remarque": "Règle le point de la note de revue (L8 / AH8) : prc_hicp_minr et prc_hicp_fpd contiennent les deux unités, indice (I25) et taux (RCH_A). Le définitif de novembre 2026 n'est pas encore publié au 14/12/2026."
     },
     {
-      "code": "D-0154",
+      "code": "D-1007",
       "identifiant": "US-BLS-NFP-P1",
       "statut_acces": "direct",
       "route": {
@@ -179,7 +179,7 @@
       "remarque": "Variation P1 de novembre 2026 à vintage commun : 159209 − 159215 = −6 milliers. En mélangeant les vintages (159209 − 159293) on obtient −84 milliers : l'écart de 78 milliers est la révision d'octobre, comme l'écrit la note de revue."
     },
     {
-      "code": "D-0093",
+      "code": "D-1008",
       "identifiant": "US-ISM-PMIMFG",
       "statut_acces": "substitut",
       "route": {
@@ -203,7 +203,7 @@
       "remarque": "Substitut : enquête régionale (Philadelphie), échelle différente de l'ISM (solde centré sur 0, pas indice centré sur 50). Non comparable en niveau."
     },
     {
-      "code": "D-0253",
+      "code": "D-1009",
       "identifiant": "US-FED-FFR",
       "statut_acces": "direct",
       "route": {
@@ -227,8 +227,8 @@
       "licence": "Domaine public, citer le Board"
     },
     {
-      "code": "D-0263",
-      "identifiant": "EZ-BCE-DFR",
+      "code": "D-1010",
+      "identifiant": "EZ-ECB-DFR",
       "statut_acces": "direct",
       "route": {
         "fournisseur": "ECB Data Portal (SDMX 2.1 REST)",
@@ -250,8 +250,8 @@
       "licence": "Réutilisation libre, citer la BCE"
     },
     {
-      "code": "D-0264",
-      "identifiant": "EZ-BCE-ESTR",
+      "code": "D-1011",
+      "identifiant": "EZ-ECB-ESTR",
       "statut_acces": "direct",
       "route": {
         "fournisseur": "ECB Data Portal (SDMX 2.1 REST)",
@@ -273,7 +273,7 @@
       "licence": "Réutilisation libre, citer la BCE"
     },
     {
-      "code": "D-0381",
+      "code": "D-1012",
       "identifiant": "DE-EUREX-FGBL",
       "statut_acces": "substitut",
       "route": {
@@ -297,7 +297,7 @@
       "remarque": "Substitut : un rendement de courbe en fin de journée, pas le prix du future Bund. Pas de roll ni de CTD, pas d'intraday. Le future reste sans accès gratuit (Eurex différé sans historique)."
     },
     {
-      "code": "D-0349",
+      "code": "D-1013",
       "identifiant": "US-OTC-UST10Y",
       "statut_acces": "substitut",
       "route": {
@@ -315,13 +315,13 @@
         "route": "Sans objet",
         "auth": "aucune"
       },
-      "alternative": "Voir D-0397. Aucun accès gratuit au titre on-the-run",
-      "test": "Voir D-0397",
+      "alternative": "Voir D-1015. Aucun accès gratuit au titre on-the-run",
+      "test": "Voir D-1015",
       "licence": "Domaine public, citation demandée (tag FRED de DGS10, lu le 14/12/2026)",
       "remarque": "Substitut : courbe par constante (CMT), pas le titre on-the-run. Aucun accès gratuit au 10 ans OTR."
     },
     {
-      "code": "D-0396",
+      "code": "D-1014",
       "identifiant": "US-CBOE-TNX",
       "statut_acces": "substitut",
       "route": {
@@ -345,7 +345,7 @@
       "remarque": "Substitut : DGS10 suit le TNX à moins d'un point de base près (4.88 % contre 4.883 % le 11/12/2026), mais ce n'est pas l'indice du Cboe."
     },
     {
-      "code": "D-0397",
+      "code": "D-1015",
       "identifiant": "US-UST-PAR10Y",
       "statut_acces": "direct",
       "route": {
@@ -368,7 +368,7 @@
       "licence": "Domaine public, citation demandée (tag FRED de DGS10, lu le 14/12/2026)"
     },
     {
-      "code": "D-0375",
+      "code": "D-1016",
       "identifiant": "US-CBOT-ZN",
       "statut_acces": "substitut",
       "route": {
@@ -387,12 +387,12 @@
         "auth": "aucune"
       },
       "alternative": "Aucune route gratuite au prix du future : CME diffuse ses settlements sous licence ; Yahoo (ZN=F) est exclu",
-      "test": "Voir D-0397",
+      "test": "Voir D-1015",
       "licence": "Domaine public, citation demandée (tag FRED de DGS10, lu le 14/12/2026)",
       "remarque": "Substitut : rendement, pas un prix de future. Pas de settlement, pas de roll, pas de DV01 contractuel."
     },
     {
-      "code": "D-0234",
+      "code": "D-1017",
       "identifiant": "IT-CALC-BTPBUND10Y",
       "statut_acces": "substitut",
       "route": {
@@ -416,7 +416,7 @@
       "remarque": "Substitut mensuel (moyennes du mois), pas le spread quotidien du tableau. Variable de marché dérivée, pas une prime de crédit."
     },
     {
-      "code": "D-0189",
+      "code": "D-1018",
       "identifiant": "US-NYFED-ACMTP10Y",
       "statut_acces": "direct",
       "route": {
@@ -440,7 +440,7 @@
       "remarque": "Lecture en Python : la bibliothèque standard ne lit pas le .xls ; il faut xlrd ou une conversion."
     },
     {
-      "code": "D-0152",
+      "code": "D-1019",
       "identifiant": "US-ATLFED-GDPNOW",
       "statut_acces": "direct",
       "route": {
@@ -465,7 +465,7 @@
       "remarque": "Règle le point de la note de revue (AE21) : sur TrackRecord, T3 2011 à T3 2026 (61 trimestres), MAE = 0,76 point et RMSE = 1,15 point. Le 1,15 du tableau est donc un RMSE. En direct seulement (T2 2014 à T3 2026, 50 trimestres) : MAE = 0,78, RMSE = 1,19."
     },
     {
-      "code": "D-0075",
+      "code": "D-1020",
       "identifiant": "GLOBAL-ICE-BRENT",
       "statut_acces": "substitut",
       "route": {
@@ -489,7 +489,7 @@
       "remarque": "Substitut : prix spot quotidien, pas le future front-month. Pas de roll."
     },
     {
-      "code": "D-0395",
+      "code": "D-1021",
       "identifiant": "GLOBAL-NYMEX-BRENT",
       "statut_acces": "substitut",
       "route": {
@@ -500,7 +500,7 @@
         "format": "CSV",
         "extraction": "colonnes observation_date, DCOILBRENTEU",
         "unite": "USD par baril",
-        "limites": "Voir D-0075"
+        "limites": "Voir D-1020"
       },
       "vintages": {
         "disponible": false,
@@ -508,12 +508,12 @@
         "auth": "aucune"
       },
       "alternative": "Yahoo (BZ=F) exclu : collecte automatisée interdite",
-      "test": "Voir D-0075",
+      "test": "Voir D-1020",
       "licence": "Domaine public, citation demandée (tag FRED de DCOILBRENTEU, source EIA)",
-      "remarque": "Même substitut que D-0075 : ces deux lignes ne font plus qu'une série, ce qui rejoint la note de revue (pas une deuxième innovation indépendante)."
+      "remarque": "Même substitut que D-1020 : ces deux lignes ne font plus qu'une série, ce qui rejoint la note de revue (pas une deuxième innovation indépendante)."
     },
     {
-      "code": "D-0133",
+      "code": "D-1022",
       "identifiant": "DE-ZEW-SENTIMENT",
       "statut_acces": "substitut",
       "route": {

@@ -14,6 +14,7 @@ Légende des colonnes : **PK** clé primaire, **FK** clé étrangère, **NN** no
   - [`ref.supplier`](#refsupplier)
   - [`ref.unit`](#refunit)
 - [`catalog` — Catalogue des séries](#schéma-catalog)
+  - [`catalog.code_change`](#catalogcode_change)
   - [`catalog.field_dictionary`](#catalogfield_dictionary)
   - [`catalog.series`](#catalogseries)
   - [`catalog.series_cell_to_verify`](#catalogseries_cell_to_verify)
@@ -245,6 +246,11 @@ Catalogue des séries du Rate Strategist : identité, calendrier, révisions, ac
 
 ```mermaid
 erDiagram
+  catalog_code_change {
+    text old_code PK
+    text new_code
+    text identifier
+  }
   catalog_field_dictionary {
     integer number PK
     text sheet
@@ -400,6 +406,26 @@ erDiagram
   ref_supplier ||--o{ catalog_series_source : "supplier_id"
   ref_unit ||--o{ catalog_series_source : "value_unit_code"
 ```
+
+### `catalog.code_change`
+
+Anciens codes du catalogue et codes actuels (renumérotation du 28/12/2026). Un ancien code n'est jamais réutilisé.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `old_code` | `text` | PK NN | Code utilisé avant le 28/12/2026. |
+| `new_code` | `text` | NN | Code actuel, définitif. |
+| `identifier` | `text` | NN | Identifiant de la série au moment de la renumérotation. |
+
+Contraintes et index :
+
+- `CHECK ((new_code ~ '^D-[0-9]{4}$'::text))`
+- `CHECK ((old_code ~ '^D-[0-9]{4}$'::text))`
+- `PRIMARY KEY (old_code)`
+- `UNIQUE (identifier)`
+- `UNIQUE (new_code)`
+- `CREATE UNIQUE INDEX code_change_identifier_key ON catalog.code_change USING btree (identifier)`
+- `CREATE UNIQUE INDEX code_change_new_code_key ON catalog.code_change USING btree (new_code)`
 
 ### `catalog.field_dictionary`
 
@@ -557,7 +583,7 @@ Contraintes et index :
 
 ### `catalog.series_relation`
 
-Relations entre séries : entrées d'un calcul interne (BTP–Bund ← D-0361, D-0355) ou série citée dans une remarque.
+Relations entre séries : entrées d'un calcul interne (écart BTP–Bund ← taux BTP et Bund 10 ans) ou série citée dans une remarque.
 
 | Colonne | Type | Contraintes | Description |
 | --- | --- | --- | --- |
@@ -1621,7 +1647,7 @@ Contraintes et index :
 
 ### `review.cell_ref`
 
-Références de cellules éclatées (Données!U3 → feuille Données, colonne U, ligne 3, série D-0001).
+Références de cellules éclatées (Données!U3 → feuille Données, colonne U, ligne 3, série D-1001).
 
 | Colonne | Type | Contraintes | Description |
 | --- | --- | --- | --- |
@@ -2505,7 +2531,7 @@ Vue. Vue de référence face au dernier calcul du moteur au même jour : différ
 | `agent.get_revisions(p_ref text, p_period date)` | `jsonb` | Toutes les publications successives d'une même période (première estimation, révisions, republications). |
 | `agent.get_surprises(p_ref text, p_start date, p_end date)` | `jsonb` | Surprises par rapport au consensus pré-annonce pour une série. |
 | `agent.overview()` | `jsonb` | Point de départ d'un agent : contenu de la base, mode d'emploi des fonctions, volumes, erreurs certaines, questions ouvertes, résultats envisagés. |
-| `agent.resolve_series(p_ref text)` | `integer` | Retrouve une série par code court (D-0001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, CUSR0000SA0…). |
+| `agent.resolve_series(p_ref text)` | `integer` | Retrouve une série par code court (D-1001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, CUSR0000SA0…). |
 | `agent.review_item(p_id text)` | `jsonb` | Ouvre un élément de revue par son identifiant : constat F…, ancienne critique Q…, recommandation RR…, donnée supplémentaire AD…, protocole V…, preuve SRC01…. |
 | `agent.search(p_query text, p_limit integer)` | `TABLE(kind text, key text, title text, snippet text, rank real, match_mode text)` | Recherche plein texte (français, accents ignorés, syntaxe web : "mots exacts", OR, -exclu) dans le catalogue, la revue et la note. Cherche d'abord tous les termes, puis n'importe lequel si rien ne correspond (match_mode). Ouvrir ensuite un résultat avec agent.describe_series ou agent.review_item. |
 | `agent.search_tsquery(p_tsq tsquery, p_limit integer)` | `TABLE(kind text, key text, title text, snippet text, rank real)` | Recherche plein texte à partir d'une tsquery déjà construite. Utiliser agent.search. |

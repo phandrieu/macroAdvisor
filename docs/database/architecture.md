@@ -62,7 +62,7 @@ erDiagram
 
     catalog_series {
         int series_id PK
-        text code UK "D-0001"
+        text code UK "D-1001"
         text identifier UK "US-BLS-…"
         int producer_id FK
         text unit_code FK

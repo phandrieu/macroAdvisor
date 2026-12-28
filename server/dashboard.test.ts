@@ -20,7 +20,7 @@ test('rangeStart : plages comptées en mois depuis aujourd’hui', () => {
 test('compactObservations : points du plus ancien au plus récent, valeurs numériques, dernière valeur', () => {
   const data = compactObservations({
     status: 'ok',
-    series: 'D-0234 IT-CALC-BTPBUND10Y',
+    series: 'D-1017 IT-CALC-BTPBUND10Y',
     as_of: '2026-12-14T12:00:00Z',
     truncated: false,
     warnings: ['Valeur estimée'],
@@ -37,7 +37,7 @@ test('compactObservations : points du plus ancien au plus récent, valeurs numé
 });
 
 test('compactObservations : réponse sans lignes, statut conservé et aucune valeur inventée', () => {
-  const data = compactObservations({ status: 'no_data', series: 'D-0001', rows: [] });
+  const data = compactObservations({ status: 'no_data', series: 'D-1001', rows: [] });
   assert.equal(data.status, 'no_data');
   assert.deepEqual(data.points, []);
   assert.equal(data.last, null);
@@ -50,7 +50,7 @@ test('changedCodes : séries nouvelles, modifiées ou disparues', () => {
 
 test('createLiveHub : un seul relevé partagé, tick sans changement, versions quand une série change, arrêt sans client', async () => {
   let reads = 0;
-  let state: Versions = { 'D-0001': '1:1' };
+  let state: Versions = { 'D-1001': '1:1' };
   const hub = createLiveHub(async () => {
     reads++;
     return { ...state };
@@ -60,7 +60,7 @@ test('createLiveHub : un seul relevé partagé, tick sans changement, versions q
   const stopFirst = hub.subscribe((e) => first.push(e));
   const stopSecond = hub.subscribe((e) => second.push(e));
   await new Promise((r) => setTimeout(r, 50));
-  state = { 'D-0001': '2:7' };
+  state = { 'D-1001': '2:7' };
   await new Promise((r) => setTimeout(r, 50));
   stopFirst();
   stopSecond();
@@ -71,8 +71,8 @@ test('createLiveHub : un seul relevé partagé, tick sans changement, versions q
   assert.ok(first.some((e) => e.type === 'tick'), 'un tick prouve que le flux vit');
   const change = first.find((e) => e.type === 'versions' && e.changed.length);
   assert.ok(change && change.type === 'versions');
-  assert.deepEqual(change.changed, ['D-0001']);
-  assert.ok(second.some((e) => e.type === 'versions' && e.changed.includes('D-0001')), 'les deux clients reçoivent le changement');
+  assert.deepEqual(change.changed, ['D-1001']);
+  assert.ok(second.some((e) => e.type === 'versions' && e.changed.includes('D-1001')), 'les deux clients reçoivent le changement');
   // Deux clients, mais un seul relevé par intervalle : environ 100 ms / 20 ms, pas le double.
   assert.ok(readsAtStop <= 8, `${readsAtStop} relevés pour deux clients`);
   assert.equal(reads, readsAtStop, 'plus aucun relevé sans client');
@@ -83,7 +83,7 @@ test('readVersions : versions du régime et du back-test quand le moteur les a s
   const dbWith = (engine: boolean, run: { n: string; last_run: string | null }, backtest: boolean | { n: string; last_run: string | null } = false) => ({
     readOnly: async (work: (client: unknown) => Promise<unknown>) => work({
       query: async (sql: string) => {
-        if (sql.includes('FROM obs.vintage')) return { rows: [{ code: 'D-0001', n: '3', last_vintage: '42' }] };
+        if (sql.includes('FROM obs.vintage')) return { rows: [{ code: 'D-1001', n: '3', last_vintage: '42' }] };
         if (sql.includes("to_regclass('engine.regime_run')")) return { rows: [{ ready: engine }] };
         if (sql.includes("to_regclass('engine.backtest_run')")) return { rows: [{ ready: backtest !== false }] };
         if (sql.includes('FROM engine.regime_run')) return { rows: [run] };
@@ -92,12 +92,12 @@ test('readVersions : versions du régime et du back-test quand le moteur les a s
       },
     }),
   }) as unknown as Db;
-  assert.deepEqual(await readVersions(dbWith(true, { n: '2', last_run: '7' })), { 'D-0001': '3:42', [REGIME_KEY]: '2:7' });
-  assert.deepEqual(await readVersions(dbWith(true, { n: '0', last_run: null })), { 'D-0001': '3:42' });
-  assert.deepEqual(await readVersions(dbWith(false, { n: '2', last_run: '7' })), { 'D-0001': '3:42' });
-  assert.deepEqual(await readVersions(dbWith(true, { n: '2', last_run: '7' }, { n: '1', last_run: '4' })), { 'D-0001': '3:42', [REGIME_KEY]: '2:7', [BACKTEST_KEY]: '1:4' });
-  assert.deepEqual(await readVersions(dbWith(true, { n: '2', last_run: '7' }, { n: '0', last_run: null })), { 'D-0001': '3:42', [REGIME_KEY]: '2:7' });
-  assert.deepEqual(changedCodes({ 'D-0001': '3:42', [REGIME_KEY]: '2:7' }, { 'D-0001': '3:42', [REGIME_KEY]: '3:8' }), [REGIME_KEY]);
+  assert.deepEqual(await readVersions(dbWith(true, { n: '2', last_run: '7' })), { 'D-1001': '3:42', [REGIME_KEY]: '2:7' });
+  assert.deepEqual(await readVersions(dbWith(true, { n: '0', last_run: null })), { 'D-1001': '3:42' });
+  assert.deepEqual(await readVersions(dbWith(false, { n: '2', last_run: '7' })), { 'D-1001': '3:42' });
+  assert.deepEqual(await readVersions(dbWith(true, { n: '2', last_run: '7' }, { n: '1', last_run: '4' })), { 'D-1001': '3:42', [REGIME_KEY]: '2:7', [BACKTEST_KEY]: '1:4' });
+  assert.deepEqual(await readVersions(dbWith(true, { n: '2', last_run: '7' }, { n: '0', last_run: null })), { 'D-1001': '3:42', [REGIME_KEY]: '2:7' });
+  assert.deepEqual(changedCodes({ 'D-1001': '3:42', [REGIME_KEY]: '2:7' }, { 'D-1001': '3:42', [REGIME_KEY]: '3:8' }), [REGIME_KEY]);
 });
 
 test('createLiveHub : une panne de base devient un événement error, pas une exception', async () => {
@@ -117,7 +117,7 @@ test('createLiveHub : une panne de base devient un événement error, pas une ex
 
 // ---------- Routes HTTP, base simulée ----------
 
-let versions: Versions = { 'D-0234': '10:100' };
+let versions: Versions = { 'D-1017': '10:100' };
 const queries: { sql: string; params: unknown[] }[] = [];
 
 const fakeDb = {
@@ -125,7 +125,7 @@ const fakeDb = {
   readOnly: async (work: (client: unknown) => Promise<unknown>) => work({
     query: async (sql: string) => {
       if (sql.includes('FROM agent.series')) {
-        return { rows: [{ code: 'D-0234', identifier: 'IT-CALC-BTPBUND10Y', name: 'Spread BTP-Bund 10 ans', geo_zone: 'IT', unit_code: 'bp', unit_label: 'Points de base', frequency: 'continu', quote_type: 'computed', regimes: ['risk_on_risk_off'], priority: 'non_score', vintage_count: 10, last_available_at: new Date('2026-12-14T11:15:09Z'), warnings: ['Valeurs stockées = substitut, pas la série du catalogue : test.'] }] };
+        return { rows: [{ code: 'D-1017', identifier: 'IT-CALC-BTPBUND10Y', name: 'Spread BTP-Bund 10 ans', geo_zone: 'IT', unit_code: 'bp', unit_label: 'Points de base', frequency: 'continu', quote_type: 'computed', regimes: ['risk_on_risk_off'], priority: 'non_score', vintage_count: 10, last_available_at: new Date('2026-12-14T11:15:09Z'), warnings: ['Valeurs stockées = substitut, pas la série du catalogue : test.'] }] };
       }
       if (sql.includes('FROM obs.vintage')) {
         return { rows: Object.entries(versions).map(([code, version]) => ({ code, n: version.split(':')[0], last_vintage: version.split(':')[1] })) };
@@ -136,7 +136,7 @@ const fakeDb = {
   }),
   callJson: async (sql: string, params: unknown[]) => {
     queries.push({ sql, params });
-    return { status: 'ok', series: 'D-0234 IT-CALC-BTPBUND10Y', rows: [{ period_start: '2026-12-14', value: '102.3', unit_code: 'bp', available_at: '2026-12-14T11:15:09Z', vintage_id: 30047 }], warnings: [] };
+    return { status: 'ok', series: 'D-1017 IT-CALC-BTPBUND10Y', rows: [{ period_start: '2026-12-14', value: '102.3', unit_code: 'bp', available_at: '2026-12-14T11:15:09Z', vintage_id: 30047 }], warnings: [] };
   },
 } as unknown as Db;
 
@@ -156,7 +156,7 @@ after(() => {
 });
 
 test('les routes du dashboard exigent une session', async () => {
-  for (const path of ['series', 'observations?series=D-0234', 'live']) {
+  for (const path of ['series', 'observations?series=D-1017', 'live']) {
     assert.equal((await fetch(`${base}/api/chat/dashboard/${path}`)).status, 401, path);
   }
 });
@@ -165,24 +165,24 @@ test('series : catalogue avec indicateur de substitut', async () => {
   const res = await fetch(`${base}/api/chat/dashboard/series`, { headers: { cookie: auth } });
   assert.equal(res.status, 200);
   const body = (await res.json()) as any;
-  assert.equal(body.series[0].code, 'D-0234');
+  assert.equal(body.series[0].code, 'D-1017');
   assert.equal(body.series[0].substitute, true);
   assert.equal(body.series[0].last_available_at, '2026-12-14T11:15:09.000Z');
 });
 
 test('observations : plage traduite en date de début, réponse compacte', async () => {
-  const res = await fetch(`${base}/api/chat/dashboard/observations?series=D-0234&range=3M`, { headers: { cookie: auth } });
+  const res = await fetch(`${base}/api/chat/dashboard/observations?series=D-1017&range=3M`, { headers: { cookie: auth } });
   assert.equal(res.status, 200);
   const body = (await res.json()) as any;
   assert.deepEqual(body.points, [['2026-12-14', 102.3]]);
-  assert.deepEqual(queries.at(-1)?.params, ['D-0234', '2026-09-14', 5000]);
+  assert.deepEqual(queries.at(-1)?.params, ['D-1017', '2026-09-14', 5000]);
   assert.match(queries.at(-1)?.sql ?? '', /agent\.get_observations/);
 });
 
 test('observations : paramètres invalides refusés sans requête', async () => {
   const before = queries.length;
   assert.equal((await fetch(`${base}/api/chat/dashboard/observations?range=3M`, { headers: { cookie: auth } })).status, 400);
-  assert.equal((await fetch(`${base}/api/chat/dashboard/observations?series=D-0234&range=3W`, { headers: { cookie: auth } })).status, 400);
+  assert.equal((await fetch(`${base}/api/chat/dashboard/observations?series=D-1017&range=3W`, { headers: { cookie: auth } })).status, 400);
   assert.equal(queries.length, before);
 });
 
@@ -201,10 +201,10 @@ test('live : flux SSE avec l’état initial puis la série qui change', async (
   const events: LiveEvent[] = [];
   let buffer = '';
   setTimeout(() => {
-    versions = { 'D-0234': '11:101' };
+    versions = { 'D-1017': '11:101' };
   }, 60);
   const deadline = Date.now() + 2_000;
-  while (Date.now() < deadline && !events.some((e) => e.type === 'versions' && e.changed.includes('D-0234'))) {
+  while (Date.now() < deadline && !events.some((e) => e.type === 'versions' && e.changed.includes('D-1017'))) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
@@ -214,8 +214,8 @@ test('live : flux SSE avec l’état initial puis la série qui change', async (
   }
   abort.abort();
   assert.equal(events[0].type, 'versions');
-  assert.deepEqual(events[0].type === 'versions' && events[0].versions, { 'D-0234': '10:100' });
+  assert.deepEqual(events[0].type === 'versions' && events[0].versions, { 'D-1017': '10:100' });
   const change = events.find((e) => e.type === 'versions' && e.changed.length);
   assert.ok(change && change.type === 'versions');
-  assert.deepEqual(change.versions, { 'D-0234': '11:101' });
+  assert.deepEqual(change.versions, { 'D-1017': '11:101' });
 });

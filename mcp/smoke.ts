@@ -29,11 +29,11 @@ assert.equal(tools.length, 12);
 assert.equal((await call('overview')).payload.series_count, 22);
 assert.equal((await call('search', { query: 'settlement exécutable' })).payload.status, 'ok');
 assert.equal((await call('list_series', { regime: 'inflation' })).payload.count > 0, true);
-assert.equal((await call('describe_series', { series: 'PAYEMS' })).payload.series.code, 'D-0154');
+assert.equal((await call('describe_series', { series: 'PAYEMS' })).payload.series.code, 'D-1007');
 assert.equal((await call('describe_series', { series: 'XYZ' })).payload.status, 'not_found');
-assert.ok(['ok', 'no_data'].includes((await call('get_observations', { series: 'D-0001', as_of: '2026-11-07T00:00:00Z' })).payload.status));
-assert.ok(['ok', 'no_data'].includes((await call('get_revisions', { series: 'D-0154', period: '2026-10-01' })).payload.status));
-assert.ok(['ok', 'no_data'].includes((await call('get_surprises', { series: 'D-0001' })).payload.status));
+assert.ok(['ok', 'no_data'].includes((await call('get_observations', { series: 'D-1001', as_of: '2026-11-07T00:00:00Z' })).payload.status));
+assert.ok(['ok', 'no_data'].includes((await call('get_revisions', { series: 'D-1007', period: '2026-10-01' })).payload.status));
+assert.ok(['ok', 'no_data'].includes((await call('get_surprises', { series: 'D-1001' })).payload.status));
 assert.equal((await call('get_review_item', { id: 'F001' })).payload.status, 'ok');
 assert.equal((await call('describe_schema', { schema: 'obs', table: 'vintage' })).payload.status, 'ok');
 assert.equal((await call('describe_schema', { schema: 'engine', table: 'regime_run' })).payload.status, 'ok');
@@ -47,7 +47,7 @@ assert.equal(write.payload.row_count, 1, 'la transaction doit être en lecture s
 
 const resources = await client.listResources();
 assert.equal(resources.resources.length, 22);
-const prompt = await client.getPrompt({ name: 'analyse_point_in_time', arguments: { series: 'D-0001', as_of: '2026-11-07', question: 'Le momentum accélère-t-il ?' } });
+const prompt = await client.getPrompt({ name: 'analyse_point_in_time', arguments: { series: 'D-1001', as_of: '2026-11-07', question: 'Le momentum accélère-t-il ?' } });
 assert.ok(prompt.messages.length === 1);
 console.log(`✓ ressources : ${resources.resources.length}, prompt : analyse_point_in_time`);
 

@@ -27,7 +27,7 @@ test('sans tableau à couper, la réponse signale too_large au lieu de couper le
 });
 
 test('arguments invalides et outil inconnu renvoient une erreur JSON sans toucher la base', async () => {
-  const bad = await runTool(neverCalled, 'get_revisions', { series: 'D-0154', period: 'novembre' });
+  const bad = await runTool(neverCalled, 'get_revisions', { series: 'D-1007', period: 'novembre' });
   assert.equal(bad.isError, true);
   assert.equal(JSON.parse(bad.text).message, 'Arguments invalides');
   const unknown = await runTool(neverCalled, 'drop_table', {});
@@ -36,12 +36,12 @@ test('arguments invalides et outil inconnu renvoient une erreur JSON sans touche
 
 test('get_regime lit agent.get_regime et résume sans perdre scores, abstentions ni avertissements', async () => {
   const stored = {
-    status: 'ok', as_of: '2026-06-17T23:59:59+00:00', warnings: ['Substitut, pas la série du catalogue : D-0093'],
+    status: 'ok', as_of: '2026-06-17T23:59:59+00:00', warnings: ['Substitut, pas la série du catalogue : D-1008'],
     zones: { US: { label: 'Stagflation', quadrant: 'Stagflation', tags: [], abstained: ['risk_on_risk_off'], low_confidence: [],
       dimensions: { inflation: { state: 'inflationniste', trend: 'hausse', confidence: 'normal', reason: null, checks: [{ big: true }] } } } },
     segments: [{ segment: 'us_duration', score: -1, status: 'ok', applied: [{ rule: 'C5-correlation-us', score: -1 }] }],
     rules: [{ id: 'C5-correlation-us', chain: '§3.5', status: 'active', fired: true, conditions: [{ big: true }] }],
-    signals: { us_cpi_yoy: { value: 3.4, unit: '%', status: 'ok', last_period: '2026-05-01', sources: ['D-0002'] } },
+    signals: { us_cpi_yoy: { value: 3.4, unit: '%', status: 'ok', last_period: '2026-05-01', sources: ['D-1002'] } },
   };
   const calls: unknown[][] = [];
   const db = { callJson: async (sql: string, params: unknown[]) => { calls.push([sql, params]); return stored; } } as unknown as Db;

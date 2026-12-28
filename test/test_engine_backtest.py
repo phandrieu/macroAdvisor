@@ -61,7 +61,7 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(level_at(obs, dt.date(2020, 2, 29)), 1.7)
 
     def test_curve_proxy_combines_legs_and_needs_both(self):
-        series = daily({"D-0397": [(dt.date(2020, 1, 31), 1.51)], "D-0253": [(dt.date(2019, 10, 31), 1.75)]})
+        series = daily({"D-1015": [(dt.date(2020, 1, 31), 1.51)], "D-1009": [(dt.date(2019, 10, 31), 1.75)]})
         self.assertAlmostEqual(market_level("us_curve", series, dt.date(2020, 1, 31)), 1.51 - 1.75)
         self.assertIsNone(market_level("eu_curve", series, dt.date(2020, 1, 31)))
 
@@ -78,9 +78,9 @@ class MarketTests(unittest.TestCase):
 
 class OutcomeTests(unittest.TestCase):
     SERIES = daily({
-        "D-0397": [(dt.date(2020, 1, 31), 1.51), (dt.date(2020, 2, 28), 1.13), (dt.date(2020, 3, 31), 0.70)],
-        "D-0253": [(dt.date(2019, 10, 31), 1.75), (dt.date(2020, 3, 3), 1.25), (dt.date(2020, 3, 15), 0.25)],
-        "D-0234": [(dt.date(2020, 1, 31), 140.0), (dt.date(2020, 2, 28), 172.0), (dt.date(2020, 3, 31), 190.0)],
+        "D-1015": [(dt.date(2020, 1, 31), 1.51), (dt.date(2020, 2, 28), 1.13), (dt.date(2020, 3, 31), 0.70)],
+        "D-1009": [(dt.date(2019, 10, 31), 1.75), (dt.date(2020, 3, 3), 1.25), (dt.date(2020, 3, 15), 0.25)],
+        "D-1017": [(dt.date(2020, 1, 31), 140.0), (dt.date(2020, 2, 28), 172.0), (dt.date(2020, 3, 31), 190.0)],
     })
 
     def rows(self):

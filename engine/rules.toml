@@ -64,13 +64,14 @@ neutral_min_halfwidth_pp = 0.25
 #              median_abs (médiane des valeurs absolues dans la fenêtre) ;
 # max_age_days : au-delà, la dernière valeur est périmée → abstention.
 #
-# Doublons écartés : D-0349, D-0396, D-0375 = FRED DGS10 → seul D-0397 est lu ; D-0395 = D-0075.
+# Doublons écartés : D-1013 (US-OTC-UST10Y), D-1014 (US-CBOE-TNX), D-1016 (US-CBOT-ZN) = FRED DGS10
+# → seul D-1015 (US-UST-PAR10Y) est lu ; D-1021 (GLOBAL-NYMEX-BRENT) = D-1020 (GLOBAL-ICE-BRENT).
 
 ## États-Unis — inflation
 [[signal]]
 id = "us_cpi_yoy"
 zone = "US"
-source = "D-0002"            # CPI total NSA : base du glissement annuel publié
+source = "D-1002"            # US-BLS-CPI-HEA-NSA : base du glissement annuel publié
 transform = "yoy"
 reduce = "last"
 max_age_days = 75
@@ -80,7 +81,7 @@ ref = "I1"
 [[signal]]
 id = "us_core_yoy"
 zone = "US"
-source = "D-0004"
+source = "D-1004"  # US-BLS-CPI-COR-NSA
 transform = "yoy"
 reduce = "last"
 max_age_days = 75
@@ -90,7 +91,7 @@ ref = "I1"
 [[signal]]
 id = "us_core_3m_ann"
 zone = "US"
-source = "D-0003"            # SA obligatoire pour un rythme infra-annuel
+source = "D-1003"            # US-BLS-CPI-COR-SA : SA obligatoire pour un rythme infra-annuel
 transform = "ann3m_log"
 reduce = "last"
 max_age_days = 75
@@ -147,7 +148,7 @@ ref = "I9"
 [[signal]]
 id = "us_nfp_3m"
 zone = "US"
-source = "D-0154"
+source = "D-1007"  # US-BLS-NFP-P1
 transform = "diff_mean3"
 reduce = "last"
 max_age_days = 75
@@ -169,7 +170,7 @@ ref = "L2 (seuil d'emplois neutre, chaîne 6)"
 [[signal]]
 id = "us_mfg_survey"
 zone = "US"
-source = "D-0093"            # SUBSTITUT : enquête de Philadelphie, solde centré sur 0 (pas l'ISM)
+source = "D-1008"            # US-ISM-PMIMFG : SUBSTITUT : enquête de Philadelphie, solde centré sur 0 (pas l'ISM)
 transform = "mean3"
 reduce = "last"
 max_age_days = 75
@@ -179,7 +180,7 @@ ref = "G1 (substitut)"
 [[signal]]
 id = "us_mfg_3m_chg"
 zone = "US"
-source = "D-0093"
+source = "D-1008"  # US-ISM-PMIMFG
 transform = "change_n"
 n = 3
 reduce = "last"
@@ -189,7 +190,7 @@ unit = "points"
 [[signal]]
 id = "us_mfg_3m_band"
 zone = "US"
-source = "D-0093"
+source = "D-1008"  # US-ISM-PMIMFG
 transform = "change_n"
 n = 3
 reduce = "median_abs"
@@ -201,7 +202,7 @@ unit = "points"
 [[signal]]
 id = "us_gdpnow"
 zone = "US"
-source = "D-0152"
+source = "D-1019"  # US-ATLFED-GDPNOW
 transform = "level"
 reduce = "last"
 max_age_days = 120
@@ -222,7 +223,7 @@ ref = "croissance potentielle (source publique)"
 [[signal]]
 id = "us_policy_rate"
 zone = "US"
-source = "D-0253"            # borne haute de la fourchette cible (décision équipe)
+source = "D-1009"            # US-FED-FFR : borne haute de la fourchette cible (décision équipe)
 transform = "level"
 reduce = "last"
 max_age_days = 10
@@ -278,7 +279,7 @@ unit = "%"
 [[signal]]
 id = "us_10y_level_pct"
 zone = "US"
-source = "D-0397"
+source = "D-1015"  # US-UST-PAR10Y
 transform = "level"
 reduce = "pct_rank"
 window = "window_daily_3y"
@@ -299,7 +300,7 @@ ref = "C1 (proxy : pas de 2 ans dans le catalogue)"
 [[signal]]
 id = "us_10y"
 zone = "US"
-source = "D-0397"
+source = "D-1015"  # US-UST-PAR10Y
 transform = "level"
 reduce = "last"
 max_age_days = 10
@@ -308,7 +309,7 @@ unit = "%"
 [[signal]]
 id = "us_tp_3m_pct"
 zone = "US"
-source = "D-0189"
+source = "D-1018"  # US-NYFED-ACMTP10Y
 transform = "change_n"
 n = 63
 reduce = "pct_rank"
@@ -321,7 +322,7 @@ ref = "C2"
 [[signal]]
 id = "us_tp_3m_chg"
 zone = "US"
-source = "D-0189"
+source = "D-1018"  # US-NYFED-ACMTP10Y
 transform = "change_n"
 n = 63
 reduce = "last"
@@ -331,7 +332,7 @@ unit = "pp"
 [[signal]]
 id = "us_tp_3m_band"
 zone = "US"
-source = "D-0189"
+source = "D-1018"  # US-NYFED-ACMTP10Y
 transform = "change_n"
 n = 63
 reduce = "median_abs"
@@ -345,8 +346,8 @@ unit = "pp"
 id = "ez_hicp_yoy"
 zone = "EZ"
 sources = [
-  { source = "D-0017", transform = "yoy" },     # final (indice) prioritaire
-  { source = "D-0016", transform = "level" },   # flash (taux annuel) pour le dernier mois
+  { source = "D-1006", transform = "yoy" },     # EZ-ESTAT-HICP-FINAL : final (indice) prioritaire
+  { source = "D-1005", transform = "level" },   # EZ-ESTAT-HICP-FLASH : flash (taux annuel) pour le dernier mois
 ]
 reduce = "last"
 max_age_days = 70
@@ -357,8 +358,8 @@ ref = "I5"
 id = "ez_infl_momentum"
 zone = "EZ"
 sources = [
-  { source = "D-0017", transform = "yoy" },
-  { source = "D-0016", transform = "level" },
+  { source = "D-1006", transform = "yoy" },  # EZ-ESTAT-HICP-FINAL
+  { source = "D-1005", transform = "level" },  # EZ-ESTAT-HICP-FLASH
 ]
 then = { transform = "change_n", n = 3 }   # l'indice HICP n'est pas CVS : variation du glissement annuel
 reduce = "last"
@@ -369,8 +370,8 @@ unit = "pp"
 id = "ez_infl_momentum_band"
 zone = "EZ"
 sources = [
-  { source = "D-0017", transform = "yoy" },
-  { source = "D-0016", transform = "level" },
+  { source = "D-1006", transform = "yoy" },  # EZ-ESTAT-HICP-FINAL
+  { source = "D-1005", transform = "level" },  # EZ-ESTAT-HICP-FLASH
 ]
 then = { transform = "change_n", n = 3 }
 reduce = "median_abs"
@@ -383,7 +384,7 @@ unit = "pp"
 [[signal]]
 id = "ez_esi_de"
 zone = "EZ"
-source = "D-0133"            # SUBSTITUT : ESI Allemagne (entreprises et ménages), pas le ZEW
+source = "D-1022"            # DE-ZEW-SENTIMENT : SUBSTITUT : ESI Allemagne (entreprises et ménages), pas le ZEW
 transform = "mean3"
 reduce = "last"
 max_age_days = 70
@@ -394,7 +395,7 @@ confidence = "low"
 [[signal]]
 id = "ez_esi_3m_chg"
 zone = "EZ"
-source = "D-0133"
+source = "D-1022"  # DE-ZEW-SENTIMENT
 transform = "change_n"
 n = 3
 reduce = "last"
@@ -405,7 +406,7 @@ confidence = "low"
 [[signal]]
 id = "ez_esi_3m_band"
 zone = "EZ"
-source = "D-0133"
+source = "D-1022"  # DE-ZEW-SENTIMENT
 transform = "change_n"
 n = 3
 reduce = "median_abs"
@@ -419,7 +420,7 @@ confidence = "low"
 [[signal]]
 id = "ez_dfr"
 zone = "EZ"
-source = "D-0263"
+source = "D-1010"  # EZ-ECB-DFR
 transform = "level"
 reduce = "last"
 max_age_days = 10
@@ -459,7 +460,7 @@ ref = "note § 05 (base €STR–DFR)"
 [[signal]]
 id = "ez_estr"
 zone = "EZ"
-source = "D-0264"
+source = "D-1011"  # EZ-ECB-ESTR
 transform = "level"
 reduce = "last"
 max_age_days = 10
@@ -468,7 +469,7 @@ unit = "%"
 [[signal]]
 id = "it_de_spread_bp"
 zone = "EZ"
-source = "D-0234"
+source = "D-1017"  # IT-CALC-BTPBUND10Y
 transform = "level"
 reduce = "last"
 max_age_days = 10
@@ -478,7 +479,7 @@ ref = "K7"
 [[signal]]
 id = "it_de_spread_pct"
 zone = "EZ"
-source = "D-0234"
+source = "D-1017"  # IT-CALC-BTPBUND10Y
 transform = "level"
 reduce = "pct_rank"
 window = "window_daily_10y"
@@ -490,7 +491,7 @@ ref = "K7, F7"
 [[signal]]
 id = "it_de_spread_3m_pct"
 zone = "EZ"
-source = "D-0234"
+source = "D-1017"  # IT-CALC-BTPBUND10Y
 transform = "change_n"
 n = 63
 reduce = "pct_rank"
@@ -502,7 +503,7 @@ unit = "percentile"
 [[signal]]
 id = "it_de_spread_3m_chg"
 zone = "EZ"
-source = "D-0234"
+source = "D-1017"  # IT-CALC-BTPBUND10Y
 transform = "change_n"
 n = 63
 reduce = "last"
@@ -512,7 +513,7 @@ unit = "pb"
 [[signal]]
 id = "it_de_spread_3m_band"
 zone = "EZ"
-source = "D-0234"
+source = "D-1017"  # IT-CALC-BTPBUND10Y
 transform = "change_n"
 n = 63
 reduce = "median_abs"
@@ -524,7 +525,7 @@ unit = "pb"
 [[signal]]
 id = "de_10y_level_pct"
 zone = "EZ"
-source = "D-0381"            # SUBSTITUT : rendement Bund 10 ans (Bundesbank), pas le future
+source = "D-1012"            # DE-EUREX-FGBL : SUBSTITUT : rendement Bund 10 ans (Bundesbank), pas le future
 transform = "level"
 reduce = "pct_rank"
 window = "window_daily_3y"
@@ -536,7 +537,7 @@ unit = "percentile"
 [[signal]]
 id = "brent_3m_pct"
 zone = "GLOBAL"
-source = "D-0075"            # SUBSTITUT : spot EIA, pas le future
+source = "D-1020"            # GLOBAL-ICE-BRENT : SUBSTITUT : spot EIA, pas le future
 transform = "logchange_n"
 n = 63
 reduce = "pct_rank"

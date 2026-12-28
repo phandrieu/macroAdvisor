@@ -145,7 +145,7 @@ export function summarizeBacktest(result: unknown, detail: 'summary' | 'months' 
   return out;
 }
 
-const seriesRef = z.string().min(1).describe('Code court (D-0001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, PAYEMS, DGS10…).');
+const seriesRef = z.string().min(1).describe('Code court (D-1001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, PAYEMS, DGS10…).');
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format AAAA-MM-JJ');
 
 export type ToolDef = {
@@ -163,6 +163,7 @@ export const INSTRUCTIONS = [
   'Chaque réponse porte `status` et `warnings`. Si status ≠ ok ou si une donnée manque, dites-le et abstenez-vous plutôt que d’estimer.',
   'Certaines séries sont alimentées par un substitut (warnings, describe_series.source) : ne le présentez jamais comme la série du catalogue.',
   'Rappelez l’unité, le type de valeur (quote_type), la date de disponibilité et la source de chaque chiffre cité.',
+  'Nommez toujours une série par son code et son identifiant (D-1015 US-UST-PAR10Y), jamais par le code seul ; `list_series` donne l’identifiant.',
   'Les régimes et réactions de marché sont des hypothèses rapportées, pas des relations causales validées.',
   'Pour le régime macro (US, zone euro) et les vues par segment obligataire, appelez `get_regime` : le calcul est déterministe (engine/rules.toml). Expliquez-le à partir des règles appliquées et des signaux, avec leurs dates ; ne modifiez aucun score, ne comblez aucune abstention, et donnez aussi les arguments contraires.',
   'Pour juger la stratégie du moteur sur le passé, appelez `get_backtest` (fenêtre, région) : régime recalculé point-in-time à chaque fin de mois et points de base captés par ses vues le mois suivant. Rappelez la méthode et les mises en garde (ni portage ni coûts, proxys de marché, règles écrites après la période) ; ce n’est ni une performance d’investissement ni un conseil.',

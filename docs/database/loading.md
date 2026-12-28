@@ -24,7 +24,7 @@ Les empreintes SHA-256 des fichiers chargés sont enregistrées dans `review.sou
 ## Idempotence
 
 - Producteurs et fournisseurs : mise à jour par nom (`ON CONFLICT (name)`).
-- Séries : mise à jour par code court (`D-0001`). L'identifiant `series_id` reste stable, donc les observations déjà ingérées restent rattachées.
+- Séries : mise à jour par code court (`D-1001`). L'identifiant `series_id` reste stable, donc les observations déjà ingérées restent rattachées.
 - Tables filles du catalogue, tables `review.*` et note : supprimées puis réinsérées à chaque chargement.
 
 Relancer le chargement sur le même classeur donne exactement la même base. `npm run db:verify` le contrôle.
@@ -96,9 +96,10 @@ Le catalogue actif est la dernière version approuvée du classeur *Data Catalog
 - **version** : un fichier dont l'empreinte diffère est refusé, même si son nom est le bon ;
 - **nomenclature** : code `D-XXXX`, identifiant `GÉO-PRODUCTEUR-SÉRIE` et suffixes prévus, une seule abréviation par producteur, pas de doublon ;
 - **valeurs** : listes autorisées, producteurs et fournisseurs présents dans leur feuille, statut cohérent avec les cellules à vérifier ;
+- **codes et identifiants** : dans le moteur, le back-test, les routes d'ingestion et le Desk, chaque code est accompagné du bon identifiant sur sa ligne ;
 - **projet** : mêmes codes et identifiants dans `api_sources.json` et les routes d'ingestion, entrées du moteur présentes au catalogue, même fournisseur, et signalement de chaque série dont la base stocke un substitut.
 
-**Pas encore fait** : `python -m db load` lit toujours le classeur de revue, pas le catalogue actif.
+**Pas encore fait** : `python -m db load` lit toujours le classeur de revue, pas le catalogue actif. Il traduit les anciens codes de ce classeur ([`db/renumbering.py`](../../db/renumbering.py)).
 
 ### Code ou identifiant ?
 
@@ -107,12 +108,12 @@ Le **code** (`D-XXXX`) relie les données entre elles ; l'**identifiant** les re
 | | Code | Identifiant |
 |---|---|---|
 | Sert à | Retrouver la même donnée dans le catalogue, le moteur et la base | Dire ce qu'est la donnée |
-| Peut changer ? | Non, une fois la [renumérotation](../renumerotation-codes.md) faite | Oui, si la nomenclature évolue |
+| Peut changer ? | Non, depuis la [renumérotation](../renumerotation-codes.md) | Oui, si la nomenclature évolue |
 
 - Dans le code du projet : le code, avec l'identifiant en commentaire (`source = "D-1015"   # US-UST-PAR10Y`).
 - Dans les documents et les réponses du Strategist : toujours les deux.
 
-Règle décidée le 28/12/2026. Le code du projet et les consignes du Strategist seront adaptés pendant la renumérotation.
+Règle décidée le 28/12/2026.
 
 ### Nomenclature de l'identifiant
 

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import mappings as m
 from .connection import ROOT
+from .renumbering import current
 
 SOURCES = ROOT / "data" / "local" / "sources"
 DEFAULT_XLSX = SOURCES / "CENTRALE_FINAL_QUANT_REVIEW.xlsx"
@@ -26,7 +27,7 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def sheet_rows(ws, header_row):
+def sheet_rows(ws, header_row, convert=current):
     """Lignes d'une feuille sous forme de dictionnaires, avec numéro de ligne et lettres de colonnes."""
     header_cells = list(ws.iter_rows(min_row=header_row, max_row=header_row))[0]
     headers = [(c.column_letter, m.text(c.value)) for c in header_cells]
@@ -35,26 +36,28 @@ def sheet_rows(ws, header_row):
         values = {}
         for (letter, header), cell in zip(headers, row):
             if header:
-                values[header] = cell.value
+                values[header] = convert(cell.value)
         if any(v is not None for v in values.values()):
             rows.append({"_row": row[0].row, "_letters": {h: l for l, h in headers if h}, **values})
     return rows
 
 
-def read_workbook(path):
+def read_workbook(path, translate=True):
+    """Feuilles du classeur. translate : anciens codes → codes actuels ; False pour lire le fichier tel quel."""
     import openpyxl
 
     wb = openpyxl.load_workbook(path)
     header_rows = {"Données": 2, "Producteurs": 1, "Fournisseurs": 1, "Variables": 1}
-    return {name: sheet_rows(wb[name], header_rows.get(name, 3)) for name in wb.sheetnames}
+    convert = current if translate else (lambda value: value)
+    return {name: sheet_rows(wb[name], header_rows.get(name, 3), convert) for name in wb.sheetnames}
 
 
 def read_note(path):
     import docx
 
     document = docx.Document(path)
-    paragraphs = [(p.style.name, p.text.strip()) for p in document.paragraphs if p.text.strip()]
-    tables = [[[cell.text.strip() for cell in row.cells] for row in table.rows] for table in document.tables]
+    paragraphs = [(p.style.name, current(p.text.strip())) for p in document.paragraphs if p.text.strip()]
+    tables = [[[current(cell.text.strip()) for cell in row.cells] for row in table.rows] for table in document.tables]
     return paragraphs, tables
 
 

@@ -49,7 +49,7 @@ test('sanitizeWidget : cookie modifié à la main, valeurs bornées et champs in
   assert.equal(sanitizeWidget({ kind: 'script', id: 'x' }), null);
   assert.equal(sanitizeWidget({ kind: 'feed', id: '<img>' }), null);
   assert.deepEqual(sanitizeWidget({ kind: 'regime', id: 'r', x: 99, w: 1, h: 2, extra: 'ignoré' }), { kind: 'regime', id: 'r', x: 9, y: 0, w: 3, h: 8 });
-  assert.equal(sanitizeWidget({ kind: 'stat', id: 's', series: 'D-0001; DROP' }), null);
+  assert.equal(sanitizeWidget({ kind: 'stat', id: 's', series: 'D-1001; DROP' }), null);
   const chart = sanitizeWidget({ kind: 'chart', id: 'c', x: 50, y: -3, w: 99, h: 1, title: 'x'.repeat(200), series: ['D-1', 'D-1', 'D-2', 'D-3', 'D-4', 'D-5', 42], range: '7Y', delta: 'yes', evil: true });
   assert.ok(chart && chart.kind === 'chart');
   assert.equal(chart.w, 12);
@@ -116,10 +116,10 @@ function pick(size: { w: number; h: number }) {
 test('deskSummary : widgets dans l’ordre de lecture, en une ligne bornée', () => {
   const widgets = sanitizeLayout([
     { kind: 'feed', id: 'f', x: 6, y: 0 },
-    { kind: 'chart', id: 'c', x: 0, y: 0, title: '', series: ['D-0397', 'D-0381'], range: '3M' },
+    { kind: 'chart', id: 'c', x: 0, y: 0, title: '', series: ['D-1015', 'D-1012'], range: '3M' },
     { kind: 'agent', id: 'a', x: 0, y: 12, title: 'Brief', prompt: 'p' },
   ])!;
-  assert.equal(deskSummary(widgets), '3 widgets: chart D-0397 / D-0381 (3M); release feed; agent "Brief"');
+  assert.equal(deskSummary(widgets), '3 widgets: chart D-1015 / D-1012 (3M); release feed; agent "Brief"');
   assert.equal(deskSummary([]), '0 widgets: ');
   assert.ok(deskSummary(Array.from({ length: 24 }, (_, i) => ({ kind: 'agent', id: `a${i}`, x: 0, y: i, w: 6, h: 10, title: 'x'.repeat(80), prompt: '' }) as Widget)).length <= 400);
 });

@@ -154,11 +154,11 @@ Le back-test répond à la question qui donne son sens au moteur : **ses vues au
 
 | Segment | Proxy | Unité |
 |---|---|---|
-| `us_duration` | `D-0397` (UST 10 ans) | % |
-| `us_curve` | `D-0397` − `D-0253` (10 ans − borne haute des fed funds) | % |
-| `eu_duration` | `D-0381` (Bund 10 ans, courbe Bundesbank, substitut) | % |
-| `eu_curve` | `D-0381` − `D-0263` (10 ans − taux de dépôt BCE) | % |
-| `eu_periphery` | `D-0234` (écart BTP–Bund 10 ans) | pb |
+| `us_duration` | `D-1015` `US-UST-PAR10Y` (UST 10 ans) | % |
+| `us_curve` | `D-1015` `US-UST-PAR10Y` − `D-1009` `US-FED-FFR` (10 ans − borne haute des fed funds) | % |
+| `eu_duration` | `D-1012` `DE-EUREX-FGBL` (Bund 10 ans, courbe Bundesbank, substitut) | % |
+| `eu_curve` | `D-1012` `DE-EUREX-FGBL` − `D-1010` `EZ-ECB-DFR` (10 ans − taux de dépôt BCE) | % |
+| `eu_periphery` | `D-1017` `IT-CALC-BTPBUND10Y` (écart BTP–Bund 10 ans) | pb |
 
 Seuls les segments actifs du fichier de règles sont mesurés ; les segments laissés vides (crédit, indexées, change) n'ont pas de vue.
 

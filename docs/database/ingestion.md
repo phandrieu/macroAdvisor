@@ -4,7 +4,7 @@
 
 ```sh
 npm run db:ingest                                    # toutes les routes
-.venv/bin/python -m db ingest --series D-0001,D-0154 # quelques séries
+.venv/bin/python -m db ingest --series D-1001,D-1007 # quelques séries (US-BLS-CPI-HEA-SA, US-BLS-NFP-P1)
 .venv/bin/python -m db ingest --force                # ignore les intervalles minimaux
 .venv/bin/python -m db ingest --every 6              # boucle (service de production)
 ```
@@ -28,7 +28,7 @@ Les routes d'accès ont été établies et testées sur la branche `data-table-f
 | Variable | Fournisseur | Utilisée pour |
 |---|---|---|
 | `FRED_API_KEY` | FRED / ALFRED (Fed de St. Louis) | CPI, NFP, Philadelphie, GDPNow (vintages), DGS10, fourchette des Fed funds, Brent ; et les entrées publiques du moteur de régime (`python -m engine ingest` : point mort, population active, projections du FOMC) |
-| `BONDS_API_KEY` | Bonds API (bonds-api.com) | Écart BTP-Bund 10 ans quotidien (D-0234) |
+| `BONDS_API_KEY` | Bonds API (bonds-api.com) | Écart BTP-Bund 10 ans quotidien (D-1017 `IT-CALC-BTPBUND10Y`) |
 
 Eurostat, la BCE, la Bundesbank et la Fed de New York ne demandent pas de clé. Les clés vivent dans `.env` en local et dans les secrets GitHub du dépôt pour le déploiement. Elles n'apparaissent ni dans la base, ni dans les journaux : `source_url` et les messages d'erreur remplacent `api_key` par `***`, ce que vérifie un test. Une clé absente met la série en erreur avec un message explicite, et les autres séries continuent.
 
@@ -38,22 +38,22 @@ Une seule route par série : mélanger deux fournisseurs dans les mêmes périod
 
 | Série | Fournisseur, clé | Accès | Méthode | Depuis |
 |---|---|---|---|---|
-| D-0001 à D-0004 (CPI, core, SA et NSA) | ALFRED `CPIAUCSL`, `CPIAUCNS`, `CPILFESL`, `CPILFENS` | direct | alfred | 2000 |
-| D-0016 (HICP flash, taux annuel) | Eurostat `prc_hicp_fpd`, release FLS, RCH_A | direct | per_period | 2026 (table ECOICOP 2) |
-| D-0017 (HICP définitif, indice) | Eurostat `prc_hicp_fpd`, release FIN, I25 | direct | per_period | 2000 |
-| D-0154 (NFP) | ALFRED `PAYEMS` | direct | alfred | 2000 |
-| D-0093 (ISM manufacturier) | ALFRED `GACDFSA066MSFRBPHI` | substitut : enquête de la Fed de Philadelphie | alfred | 2000 |
-| D-0253 (Fed funds) | FRED `DFEDTARU` (borne haute) | direct | per_period | 2008-12-16 |
-| D-0263 (taux de dépôt BCE) | BCE `FM/D.U2.EUR.4F.KR.DFR.LEV` | direct | per_period | 2015 |
-| D-0264 (€STR) | BCE `EST/B.EU000A2X2A25.WT` | direct | per_period | 2019-10 |
-| D-0381 (future Bund) | Bundesbank, rendement 10 ans de la courbe | substitut | per_period | 2015 |
-| D-0349, D-0396, D-0375 (UST 10 ans OTC, TNX, future T-Note) | FRED `DGS10` | substitut | per_period | 2015 |
-| D-0397 (UST 10 ans par) | FRED `DGS10` | direct | per_period | 2015 |
-| D-0234 (écart BTP-Bund) | Bonds API `/spread` IT-DE 10Y | direct | per_period | 2015 |
-| D-0189 (prime de terme ACM) | Fed de New York, `ACMTermPremium.xls`, colonne `ACMTP10` | direct | per_period | 2015 |
-| D-0152 (GDPNow) | ALFRED `GDPNOW` | direct | alfred | 2011 |
-| D-0075, D-0395 (Brent ICE, NYMEX) | FRED `DCOILBRENTEU` (spot EIA) | substitut | per_period | 2015 |
-| D-0133 (ZEW) | Eurostat `ei_bssi_m_r2`, ESI Allemagne | substitut | per_period | 2000 |
+| D-1001 à D-1004 (`US-BLS-CPI-HEA-SA`, `-HEA-NSA`, `-COR-SA`, `-COR-NSA`) | ALFRED `CPIAUCSL`, `CPIAUCNS`, `CPILFESL`, `CPILFENS` | direct | alfred | 2000 |
+| D-1005 `EZ-ESTAT-HICP-FLASH` (HICP flash, taux annuel) | Eurostat `prc_hicp_fpd`, release FLS, RCH_A | direct | per_period | 2026 (table ECOICOP 2) |
+| D-1006 `EZ-ESTAT-HICP-FINAL` (HICP définitif, indice) | Eurostat `prc_hicp_fpd`, release FIN, I25 | direct | per_period | 2000 |
+| D-1007 `US-BLS-NFP-P1` (NFP) | ALFRED `PAYEMS` | direct | alfred | 2000 |
+| D-1008 `US-ISM-PMIMFG` (ISM manufacturier) | ALFRED `GACDFSA066MSFRBPHI` | substitut : enquête de la Fed de Philadelphie | alfred | 2000 |
+| D-1009 `US-FED-FFR` (Fed funds) | FRED `DFEDTARU` (borne haute) | direct | per_period | 2008-12-16 |
+| D-1010 `EZ-ECB-DFR` (taux de dépôt BCE) | BCE `FM/D.U2.EUR.4F.KR.DFR.LEV` | direct | per_period | 2015 |
+| D-1011 `EZ-ECB-ESTR` (€STR) | BCE `EST/B.EU000A2X2A25.WT` | direct | per_period | 2019-10 |
+| D-1012 `DE-EUREX-FGBL` (future Bund) | Bundesbank, rendement 10 ans de la courbe | substitut | per_period | 2015 |
+| D-1013 `US-OTC-UST10Y`, D-1014 `US-CBOE-TNX`, D-1016 `US-CBOT-ZN` (UST 10 ans OTC, TNX, future T-Note) | FRED `DGS10` | substitut | per_period | 2015 |
+| D-1015 `US-UST-PAR10Y` (UST 10 ans par) | FRED `DGS10` | direct | per_period | 2015 |
+| D-1017 `IT-CALC-BTPBUND10Y` (écart BTP-Bund) | Bonds API `/spread` IT-DE 10Y | direct | per_period | 2015 |
+| D-1018 `US-NYFED-ACMTP10Y` (prime de terme ACM) | Fed de New York, `ACMTermPremium.xls`, colonne `ACMTP10` | direct | per_period | 2015 |
+| D-1019 `US-ATLFED-GDPNOW` (GDPNow) | ALFRED `GDPNOW` | direct | alfred | 2011 |
+| D-1020 `GLOBAL-ICE-BRENT`, D-1021 `GLOBAL-NYMEX-BRENT` (Brent ICE, NYMEX) | FRED `DCOILBRENTEU` (spot EIA) | substitut | per_period | 2015 |
+| D-1022 `DE-ZEW-SENTIMENT` (ZEW) | Eurostat `ei_bssi_m_r2`, ESI Allemagne | substitut | per_period | 2000 |
 
 Deux écarts avec `api_sources.json` :
 

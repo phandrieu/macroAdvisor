@@ -61,17 +61,17 @@ test('lastMove : dernière valeur et précédente, trous ignorés', () => {
 });
 
 test('bandeau : libellé court tiré de l’identifiant, séries de marché en tête', () => {
-  assert.equal(tickerLabel('US-UST-PAR10Y', 'D-0397'), 'PAR10Y');
-  assert.equal(tickerLabel('US-BLS-CPI-HEA-SA', 'D-0001'), 'CPI-HEA-SA');
-  assert.equal(tickerLabel('FFR', 'D-0253'), 'FFR');
-  assert.equal(tickerLabel(null, 'D-0253'), 'D-0253');
+  assert.equal(tickerLabel('US-UST-PAR10Y', 'D-1015'), 'PAR10Y');
+  assert.equal(tickerLabel('US-BLS-CPI-HEA-SA', 'D-1001'), 'CPI-HEA-SA');
+  assert.equal(tickerLabel('FFR', 'D-1009'), 'FFR');
+  assert.equal(tickerLabel(null, 'D-1009'), 'D-1009');
   const order = tickerOrder([
-    { code: 'D-0001', frequency: 'mensuelle' },
-    { code: 'D-0397', frequency: 'quotidienne' },
-    { code: 'D-0234', frequency: 'continu' },
-    { code: 'D-0253', frequency: 'irreguliere' },
+    { code: 'D-1001', frequency: 'mensuelle' },
+    { code: 'D-1015', frequency: 'quotidienne' },
+    { code: 'D-1017', frequency: 'continu' },
+    { code: 'D-1009', frequency: 'irreguliere' },
   ]).map((s) => s.code);
-  assert.deepEqual(order, ['D-0234', 'D-0397', 'D-0253', 'D-0001']);
+  assert.deepEqual(order, ['D-1017', 'D-1015', 'D-1009', 'D-1001']);
 });
 
 test('zoneCode : trois lettres au plus, tiret si la zone manque', () => {

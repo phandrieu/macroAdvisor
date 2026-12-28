@@ -88,7 +88,7 @@ class ParsingTests(unittest.TestCase):
             sources.bonds_spread_parse(b'{"success": false, "error": {"code": "api_key_invalid"}}', {})
 
     def test_bonds_requests_are_split_by_year(self):
-        route = routes.by_code()["D-0234"]
+        route = routes.by_code()["D-1017"]
         with mock.patch.dict(os.environ, {"BONDS_API_KEY": "test"}):
             calls = sources.bonds_spread_request(route, dt.date(2024, 1, 1))
         spans = [(dt.date.fromisoformat(p["start"]), dt.date.fromisoformat(p["end"])) for _, p, _ in calls]
@@ -99,7 +99,7 @@ class ParsingTests(unittest.TestCase):
     def test_missing_key_is_explicit(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(sources.MissingKey):
-                sources.fred_request(routes.by_code()["D-0397"], None)
+                sources.fred_request(routes.by_code()["D-1015"], None)
 
     def test_api_key_never_appears_in_logged_urls(self):
         logged = ingest.redact("https://api.stlouisfed.org/fred/series/observations", {"series_id": "DGS10", "api_key": "secret123"})

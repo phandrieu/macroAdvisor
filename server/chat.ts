@@ -64,7 +64,7 @@ const CHAT_RULES = `
 Tu réponds dans l'onglet « Assistant » du site macroAdvisor, à des membres de l'équipe.
 - Réponds dans la langue de la question.
 - Appelle d'abord les outils, sans écrire de texte avant les appels : ta réponse visible est un seul programme openui-lang, écrit après le dernier appel.
-- Chaque valeur citée vient d'un outil. Donne la série (D-xxxx), la période, la date de publication et l'unité.
+- Chaque valeur citée vient d'un outil. Donne la série (code et identifiant), la période, la date de publication et l'unité.
 - Recopie les avertissements des outils (substitut, unité, licence, données reconstituées) dans la réponse.
 - Si l'outil ne renvoie rien ou une erreur, dis-le ; n'invente aucune valeur.
 - Préfère un tableau ou un graphique court à un long texte. 200 lignes au plus dans un tableau.

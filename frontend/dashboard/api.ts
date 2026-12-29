@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { Range } from './layout.ts';
 import { HttpError, readSse } from './sse.ts';
+import type { YieldCurve } from './yields.ts';
 
 const BASE = 'api/chat/dashboard';
 
@@ -96,6 +97,9 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   if (!res.ok) throw new HttpError(res.status);
   return res.json() as Promise<T>;
 }
+
+/** Dernière courbe complète de chaque État (panneau « Sovereign yields »). */
+export const getYields = () => getJson<{ curves: YieldCurve[] }>('yields').then((body) => body.curves);
 
 // ---------- Catalogue ----------
 

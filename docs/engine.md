@@ -84,7 +84,7 @@ Pour chaque zone, la zone neutre va du minimum au maximum des estimations publiq
 
 ### Abstention et logique à trois valeurs
 
-Un signal s'abstient si sa source est vide, illisible, trop courte pour la fenêtre ou périmée. Une condition qui en dépend vaut « inconnu ». Un état ou une règle n'est retenu que si son issue ne dépend d'aucune inconnue : avec `min_true = 2` sur trois conditions, deux vraies suffisent même si la troisième est inconnue. En revanche, une vraie et une inconnue laissent l'état indéterminé, et la dimension s'abstient en donnant la raison. Rien n'est estimé à la place d'une donnée manquante.
+Un signal s'abstient si sa source est vide, illisible, trop courte pour la fenêtre ou périmée. Une condition qui en dépend vaut « inconnu ». Un état ou une règle n'est retenu que si son issue ne dépend d'aucune inconnue : avec `min_true = 2` sur trois conditions, deux vraies suffisent même si la troisième est inconnue. En revanche, une vraie et une inconnue laissent l'état indéterminé, et la dimension s'abstient en donnant la raison. Rien n'est estimé à la place d'une donnée manquante. Une série dont une publication n'est pas vérifiée est refusée par `obs.unreadable_reason` : `engine/store.py` le demande avant de lire, le signal s'abstient avec cette raison et les autres séries restent lisibles.
 
 ### Dimensions et étiquette
 

@@ -79,6 +79,7 @@ npm run db:ingest         # valeurs depuis FRED, Eurostat, BCE… (clés dans .e
 .venv/bin/python -m engine ingest   # entrées publiques du moteur (taux neutres, point mort…)
 .venv/bin/python -m engine run      # régime du jour, enregistré dans engine.regime_run
 .venv/bin/python -m engine backtest # back-test mensuel depuis 2016, enregistré dans engine.backtest_*
+.venv/bin/python -m db yields       # taux souverains du Desk (BONDS_API_KEY), après leur ajout au catalogue
 npm run chat              # serveur du Desk et de l'Assistant (ANTHROPIC_API_KEY dans .env)
 npm run auth -- invite    # lien de création de compte (voir docs/auth.md)
 ```

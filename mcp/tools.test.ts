@@ -90,6 +90,16 @@ test('get_backtest lit agent.get_backtest (fenêtre, région) ou agent.get_backt
   assert.deepEqual(summarizeBacktest({ status: 'no_data' }), { status: 'no_data' });
 });
 
+test('get_change passe la série, l’écart, le mois, la date et l’estimation à agent.get_change', async () => {
+  const calls: unknown[][] = [];
+  const db = { callJson: async (sql: string, params: unknown[]) => { calls.push([sql, params]); return { status: 'no_result', reason: 'test' }; } } as unknown as Db;
+  const answer = JSON.parse((await runTool(db, 'get_change', { series: 'D-1007', month: '2021-01-01', lag: 3, estimate: 1 })).text);
+  assert.equal(answer.reason, 'test');
+  assert.match(String(calls[0][0]), /agent\.get_change\(/);
+  assert.deepEqual(calls[0][1], ['D-1007', 3, '2021-01-01', null, 1]);
+  assert.equal((await runTool(db, 'get_change', { series: 'D-1007', lag: 0 })).isError, true);
+});
+
 test('chaque outil a un nom unique et une description', () => {
   assert.equal(new Set(TOOLS.map((t) => t.name)).size, TOOLS.length);
   for (const t of TOOLS) assert.ok(t.description.length > 20, t.name);

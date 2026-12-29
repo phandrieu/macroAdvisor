@@ -162,6 +162,7 @@ export const INSTRUCTIONS = [
   'Les valeurs se lisent avec `get_observations` à une date `as_of` : seule l’information disponible à cette date est renvoyée.',
   'Chaque réponse porte `status` et `warnings`. Si status ≠ ok ou si une donnée manque, dites-le et abstenez-vous plutôt que d’estimer.',
   'Certaines séries sont alimentées par un substitut (warnings, describe_series.source) : ne le présentez jamais comme la série du catalogue.',
+  'Une variation se lit avec `get_change` : les deux niveaux viennent de la même publication. Ne soustrayez pas vous-même deux niveaux.',
   'Rappelez l’unité, le type de valeur (quote_type), la date de disponibilité et la source de chaque chiffre cité.',
   'Nommez toujours une série par son code et son identifiant (D-1015 US-UST-PAR10Y), jamais par le code seul ; `list_series` donne l’identifiant.',
   'Les régimes et réactions de marché sont des hypothèses rapportées, pas des relations causales validées.',
@@ -231,6 +232,21 @@ export const TOOLS: ToolDef[] = [
     run: (db, a: { series: string; as_of?: string; start?: string; end?: string; limit?: number }) =>
       db.callJson('SELECT agent.get_observations($1, coalesce($2::timestamptz, now()), $3::date, $4::date, $5) AS result',
         [a.series, a.as_of ?? null, a.start ?? null, a.end ?? null, a.limit ?? 100]),
+  },
+  {
+    name: 'get_change',
+    title: 'Variation à publication commune',
+    description: 'Variation d’un mois par rapport à lag mois avant (1 = mensuelle, 3 = trois mois, 12 = un an), en niveau et en %, les deux niveaux venant de la même publication. À utiliser pour toute variation d’une série mensuelle, plutôt que de soustraire deux niveaux. same_release = false : la source ne garde pas les versions, le dire. percent est nul pour un taux ou un solde. estimate = 1 : variation telle qu’annoncée la première fois (month obligatoire). status = no_result ou refused : donner reason, sans chiffre.',
+    input: {
+      series: seriesRef,
+      month: isoDate.optional().describe('Premier jour du mois visé. Défaut : le plus récent connu.'),
+      lag: z.number().int().min(1).max(120).default(1),
+      as_of: z.string().datetime({ offset: true }).optional().describe('Instant de décision, ISO 8601 avec fuseau. Défaut : maintenant.'),
+      estimate: z.number().int().min(1).max(3).optional().describe('1re, 2e ou 3e estimation : séries stockées par publications complètes seulement.'),
+    },
+    run: (db, a: { series: string; month?: string; lag?: number; as_of?: string; estimate?: number }) =>
+      db.callJson('SELECT agent.get_change($1, $2, $3::date, coalesce($4::timestamptz, now()), $5) AS result',
+        [a.series, a.lag ?? 1, a.month ?? null, a.as_of ?? null, a.estimate ?? null]),
   },
   {
     name: 'get_revisions',
@@ -308,7 +324,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'run_sql',
     title: 'Requête SQL en lecture',
-    description: `Exécute une requête de lecture (SELECT/WITH) sous le rôle lecture seule, 5 s au plus, ${MAX_ROWS} lignes au plus. Préférer les outils dédiés ; pour les valeurs, utiliser obs.observations_as_of(series_id, as_of) afin de rester point-in-time.`,
+    description: `Exécute une requête de lecture (SELECT/WITH) sous le rôle lecture seule, 5 s au plus, ${MAX_ROWS} lignes au plus. Préférer les outils dédiés ; pour les valeurs, utiliser obs.observations_as_of(series_id, as_of) afin de rester point-in-time : les tables brutes obs.observation et obs.vintage ne sont pas lisibles.`,
     input: { sql: z.string().min(1) },
     run: async (db, { sql }: { sql: string }) => {
       const guard = guardSql(sql);

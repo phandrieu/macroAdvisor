@@ -5,6 +5,7 @@
 //
 // GET /api/chat/dashboard/series                       catalogue (une ligne par série)
 // GET /api/chat/dashboard/observations?series=&range=  valeurs connues aujourd'hui, en points [date, valeur]
+// GET /api/chat/dashboard/yields                       dernière courbe souveraine de chaque pays (taux observés)
 // GET /api/chat/dashboard/live                         flux SSE : versions des séries et du régime macro, toutes les 1,5 s
 //
 // Toutes les lectures passent par db.readOnly (rôle macro_agent_ro). Voir docs/dashboard.md.
@@ -125,11 +126,8 @@ export const BACKTEST_KEY = 'backtest';
 
 export async function readVersions(db: Db): Promise<Versions> {
   return db.readOnly(async (client) => {
-    const { rows } = await client.query<{ code: string; n: string; last_vintage: string; last_available_at: Date | string }>(
-      `SELECT s.code, count(*) AS n, max(v.vintage_id) AS last_vintage, max(v.available_at) AS last_available_at
-       FROM obs.vintage v JOIN catalog.series s USING (series_id)
-       WHERE v.available_at <= now()
-       GROUP BY s.code`,
+    const { rows } = await client.query<{ code: string; n: string; last_vintage: string }>(
+      'SELECT code, n, last_vintage FROM agent.series_version',
     );
     const versions: Versions = Object.fromEntries(rows.map((row) => [row.code, `${row.n}:${row.last_vintage}`]));
     // Le régime change quand le moteur stocke un calcul. Une base sans le moteur (migration 0011 absente) garde le flux des séries.
@@ -226,6 +224,32 @@ export type LiveHub = ReturnType<typeof createLiveHub>;
 
 // ---------- Routage ----------
 
+// ---------- Taux souverains ----------
+
+export type YieldCurve = { country: string; day: string; received_at: string; points: [maturity: number, yieldPct: number][] };
+
+/**
+ * Une courbe par pays, dont tous les points sont du même jour : on ne mélange pas deux clôtures. Le jour retenu est,
+ * sur les 14 derniers jours reçus, celui qui a le plus de maturités, puis le plus récent.
+ */
+export async function latestYields(db: Db): Promise<YieldCurve[]> {
+  return db.readOnly(async (client) => {
+    const { rows } = await client.query<Record<string, any>>(
+      `WITH days AS (
+         SELECT country, day, count(*) AS n, max(day) OVER (PARTITION BY country) AS newest
+         FROM agent.sovereign_yields GROUP BY country, day
+       ), chosen AS (
+         SELECT DISTINCT ON (country) country, day FROM days WHERE day > newest - 14 ORDER BY country, n DESC, day DESC
+       )
+       SELECT y.country, y.day::text AS day, max(y.received_at) AS received_at,
+              json_agg(json_build_array(y.maturity_years, y.yield_pct) ORDER BY y.maturity_years) AS points
+       FROM agent.sovereign_yields y JOIN chosen USING (country, day)
+       GROUP BY y.country, y.day ORDER BY y.country`,
+    );
+    return rows.map((row) => ({ ...row, received_at: row.received_at instanceof Date ? row.received_at.toISOString() : row.received_at })) as YieldCurve[];
+  });
+}
+
 /** Traite une requête déjà authentifiée sous DASHBOARD_PREFIX. Renvoie false si la route est inconnue. */
 export function handleDashboard(
   req: http.IncomingMessage,
@@ -244,6 +268,11 @@ export function handleDashboard(
 
   if (route === '/series') {
     listSeries(db).then((series) => json(res, 200, { status: 'ok', series }), fail);
+    return true;
+  }
+
+  if (route === '/yields') {
+    latestYields(db).then((curves) => json(res, 200, { status: 'ok', curves }), fail);
     return true;
   }
 

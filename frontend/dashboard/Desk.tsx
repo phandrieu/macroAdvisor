@@ -15,6 +15,7 @@ import { showNewWidget, useDesk, useUi } from './store.ts';
 import { ICON, Kbd, MOD_KEY, Skeleton, useDismiss } from './ui.tsx';
 import { ChartCard, FeedCard, Frame, KIND_ICON, StatCard, Stamp } from './widgets.tsx';
 import { RegimeCard } from '../regime/RegimeCard.tsx';
+import { YieldsPanel } from './YieldsPanel.tsx';
 import './dashboard.css';
 
 // OpenUI pèse lourd : le widget agent n'est chargé que s'il est sur le Desk.
@@ -71,6 +72,7 @@ export function Desk() {
   return (
     <div className="desk">
       <DeskHead count={widgets.length} />
+      <YieldsPanel />
 
       <div ref={containerRef} className="grid-host">
         {widgets.length === 0 && <EmptyDesk onReset={reset} />}

@@ -19,6 +19,7 @@ La référence exhaustive (chaque table, colonne, contrainte, index, type énum�
 | `quant` | Résultats envisagés (C01, C11…), séries rattachées, spécifications de modèle, exécutions, prédictions, évaluations | chargeur (résultats envisagés) et modèles |
 | `review` | Toutes les feuilles de revue du classeur et toute la note de revue | chargeur |
 | `agent` | Interface de lecture pour les agents : vues et fonctions qui renvoient du JSON avec un statut. Rôle `macro_agent_ro` en lecture seule | migrations |
+| `exam` | Lecture à une date imposée, pour tester un agent sans lui montrer le futur. Voir [../agents.md](../agents.md) | contrôleur du test |
 | `engine` | Moteur de régime : entrées publiques hors catalogue et leurs valeurs point-in-time, calculs de régime (`regime_run`, `regime_segment`), vues de référence pour comparaison. Voir [../engine.md](../engine.md) | `python -m engine` |
 
 ## Vue d'ensemble
@@ -38,6 +39,8 @@ erDiagram
     catalog_series ||--o{ catalog_series_relation : "séries liées"
     catalog_series ||--o{ catalog_series_cell_to_verify : "à vérifier"
 
+    catalog_series ||--o| obs_release_rule : "publications complètes"
+    obs_release |o--o{ obs_vintage : "une série du groupe"
     catalog_series ||--o{ obs_vintage : "publications"
     ref_supplier ||--o{ obs_vintage : "récupérée chez"
     obs_raw_payload |o--o{ obs_vintage : "charge brute"
@@ -104,6 +107,8 @@ Chaque schéma a son diagramme détaillé dans [schema.md](schema.md).
 
 **Une valeur se rattache toujours à une publication.** `obs.observation` ne référence pas directement la série : elle référence un `obs.vintage`, c'est-à-dire une publication datée (`available_at`). Une révision crée un nouveau vintage et ne réécrit jamais l'ancien. Les questions « que savait-on à telle date ? » ont donc une réponse exacte (voir [point-in-time.md](point-in-time.md)).
 
+**Les séries révisées peuvent être stockées par publications complètes.** `obs.release` représente ce qu'un producteur publie en une fois pour un groupe de séries, tous les mois compris, même inchangés. Le groupe est accepté ou refusé en bloc, puis comparé à la source avant d'être visible. C'est plus de lignes que de ne garder que les changements, mais une variation se lit alors dans une seule publication et un mois oublié se voit. Une série sans ligne dans `obs.release_rule` garde l'ancien stockage.
+
 **Les catégories sont des types énumérés.** Les libellés français du classeur (« Oui », « Partiel », « Publication officielle »…) sont convertis en codes ASCII stables (`oui`, `partiel`, `publication_officielle`) par `db/mappings.py`. Une valeur inconnue fait échouer le chargement au lieu d'entrer silencieusement en base. La correspondance complète est dans [loading.md](loading.md).
 
 **Rien n'est perdu.** Une cellule qui ne rentre pas dans un type strict garde son texte d'origine dans une colonne `*_text` à côté de la valeur typée (par exemple `release_time_text` à côté de `release_time`). Une cellule marquée « À vérifier » devient une ligne de `catalog.series_cell_to_verify`, qui rend visibles les trous du catalogue.
@@ -112,7 +117,7 @@ Chaque schéma a son diagramme détaillé dans [schema.md](schema.md).
 
 **Recherche en français.** La configuration plein texte `public.fr_unaccent` (racinisation française, accents ignorés) indexe les séries, les constats, les recommandations, la revue par série et la note. Les index GIN reposent sur des colonnes `tsvector` générées.
 
-**Interface agent séparée du stockage.** Les agents ne lisent que par le schéma `agent` (fonctions qui renvoient un JSON avec un `status` : `ok`, `not_found`, `no_data`) et par `run_sql` en lecture seule. Le stockage peut ainsi évoluer sans casser les agents (voir [../agents.md](../agents.md)).
+**Interface agent séparée du stockage.** Les agents ne lisent que par le schéma `agent` (fonctions qui renvoient un JSON avec un `status` : `ok`, `not_found`, `no_data`, `no_result`, `refused`) et par `run_sql` en lecture seule, sans accès aux tables brutes des valeurs. Le stockage peut ainsi évoluer sans casser les agents (voir [../agents.md](../agents.md)).
 
 ## Migrations
 
@@ -128,5 +133,11 @@ Chaque schéma a son diagramme détaillé dans [schema.md](schema.md).
 | `0008_agent.sql` | Schéma `agent`, fonctions et rôle lecture seule |
 | `0009_column_comments.sql` | Commentaires des colonnes restantes : chaque colonne est documentée |
 | `0010_ingestion.sql` | Fournisseurs de l'ingestion, route de chaque série (`catalog.series_source`), journal (`obs.ingest_run`), avertissements et fiche série enrichis |
+| `0011_engine.sql` | Moteur de régime : entrées publiques, calculs, vues de référence |
+| `0012_backtest.sql` | Back-test du moteur |
+| `0013_renumbering.sql` | Nouveaux codes du catalogue (`D-1001`…) |
+| `0014_releases.sql` | Publications complètes, vérification, réparation et annulation ; variation à publication commune ; tables brutes fermées à l'agent |
+| `0015_exam.sql` | Schéma `exam` : date imposée à un agent testé |
+| `0016_sovereign_yields.sql` | Taux souverains du Desk : table `obs.sovereign_yield` en ajout seul, vue `agent.sovereign_yields` |
 
 `python -m db migrate` applique les fichiers dans l'ordre et enregistre leur somme SHA-256 dans `public.schema_migration`. Une migration déjà appliquée ne doit jamais être modifiée : ajoutez un nouveau fichier numéroté, avec un `COMMENT ON` pour chaque objet créé. Le test `test_every_column_is_documented` et le contrôle de fraîcheur de `schema.md` en CI le vérifient (voir [AGENTS.md](../../AGENTS.md)).

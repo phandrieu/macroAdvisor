@@ -20,6 +20,8 @@ Les routes d'accès ont été établies et testées sur la branche `data-table-f
 | `routes.py` | Une route par série : fournisseur, clé chez le fournisseur, méthode de vintage, calendrier, licence |
 | `sources.py` | Adaptateurs : construction de l'appel et lecture de la réponse (fonctions pures) |
 | `plan.py` | Date de disponibilité, stade et type de chaque vintage (fonctions pures) |
+| `releases.py` | Publications complètes : reconstitution depuis ALFRED (fonctions pures), chargement et vérification d'un groupe |
+| `yields.py` | Taux souverains du Desk : lecture de Bonds API et ajout des valeurs nouvelles |
 | `store.py` | Écriture idempotente dans `obs.*`, journal, état de la route |
 | `__init__.py` | Boucle sur les routes, appels HTTP avec reprises, une transaction par série |
 
@@ -28,7 +30,7 @@ Les routes d'accès ont été établies et testées sur la branche `data-table-f
 | Variable | Fournisseur | Utilisée pour |
 |---|---|---|
 | `FRED_API_KEY` | FRED / ALFRED (Fed de St. Louis) | CPI, NFP, Philadelphie, GDPNow (vintages), DGS10, fourchette des Fed funds, Brent ; et les entrées publiques du moteur de régime (`python -m engine ingest` : point mort, population active, projections du FOMC) |
-| `BONDS_API_KEY` | Bonds API (bonds-api.com) | Écart BTP-Bund 10 ans quotidien (D-1017 `IT-CALC-BTPBUND10Y`) |
+| `BONDS_API_KEY` | Bonds API (bonds-api.com) | Écart BTP-Bund 10 ans quotidien (D-1017 `IT-CALC-BTPBUND10Y`) et taux souverains du Desk |
 
 Eurostat, la BCE, la Bundesbank et la Fed de New York ne demandent pas de clé. Les clés vivent dans `.env` en local et dans les secrets GitHub du dépôt pour le déploiement. Elles n'apparaissent ni dans la base, ni dans les journaux : `source_url` et les messages d'erreur remplacent `api_key` par `***`, ce que vérifie un test. Une clé absente met la série en erreur avec un message explicite, et les autres séries continuent.
 
@@ -62,6 +64,24 @@ Deux écarts avec `api_sources.json` :
 
 La route de chaque série est recopiée dans `catalog.series_source` à chaque ingestion, avec son état : dernière tentative, dernier succès, dernière erreur et dernière période. Un **substitut** n'est pas la série du catalogue. `agent.series_warnings` le rappelle à chaque lecture, avec l'unité réellement stockée et la licence du fournisseur interrogé.
 
+## Taux souverains du Desk
+
+`python -m db yields` récupère les taux de cinq pays (US, FR, DE, IT, ES) à cinq maturités (2, 5, 7, 10, 30 ans) auprès de Bonds API : un appel par maturité, donc 5 appels par passe, sur les 365 derniers jours. La commande se lance à la main ; aucun service ne l'appelle.
+
+| Étape | Règle |
+|---|---|
+| Lire | Une réponse illisible, un pays ou une maturité inattendus font échouer la maturité entière. Les autres continuent |
+| Trier | La journée en cours est écartée : ce n'est pas encore une clôture |
+| Écrire | Une valeur entre dans `obs.sovereign_yield` si elle est nouvelle ou différente de la dernière reçue. La base refuse toute modification et tout effacement |
+| Dater | `day` est le jour de clôture. `received_at` est l'instant où nous avons reçu la valeur : Bonds API ne donne pas d'heure de publication |
+| Servir | La vue `agent.sovereign_yields` donne la dernière valeur reçue. L'interpolation se fait à l'affichage et n'est jamais stockée |
+
+**Pourquoi une table à part ?** Une valeur de `obs.observation` doit appartenir à une série du catalogue, et ces taux n'y sont pas encore tous. **Ne lancez pas cette collecte avant leur ajout au catalogue** : tout ce que l'agent peut lire doit y être décrit.
+
+**À vérifier** : les droits de stockage et de réutilisation, que Bonds API ne publie pas, et la réponse du fournisseur pour l'Espagne, jamais testée.
+
+**Limite** : l'historique chargé la première fois porte la date de réception du jour. Il décrit la courbe, mais ne convient pas à un back-test point-in-time.
+
 ## Vintages
 
 **alfred** : ALFRED donne, pour chaque valeur, la date à partir de laquelle elle était publiée (`realtime_start`).
@@ -87,6 +107,24 @@ Contrôles sur les données réelles (14/12/2026) :
 - la variation P1 des NFP de novembre 2026 vaut −6 milliers à vintage commun.
 
 Ces deux résultats sont ceux trouvés sur la branche `data-table-fixed-income`.
+
+## Publications complètes
+
+`RELEASE_GROUPS` (`routes.py`) déclare les séries publiées ensemble : `us_jobs` pour D-1007 (`US-BLS-NFP-P1`), `us_cpi` pour D-1001 à D-1004 (`US-BLS-CPI-HEA-SA`, `-HEA-NSA`, `-COR-SA`, `-COR-NSA`). **Ces deux groupes sont inactifs (`active=False`)** : la collecte garde la méthode `alfred` ci-dessus. Les activer est une décision de l'équipe, prise après vérification des droits de stockage de FRED et un essai sur données réelles.
+
+Pour un groupe actif, `releases.py` :
+
+1. télécharge toutes les séries du groupe deux fois, avec les dates de début et de fin de validité d'ALFRED ;
+2. reconstitue chaque publication, tous les mois compris, à partir de la dernière parue avant `first_release` ;
+3. charge seulement celles qui suivent la dernière en base, puis compare chacune au second téléchargement ;
+4. annule tout au moindre doute et le journalise. La série garde alors ses anciennes publications, et chaque réponse porte l'avertissement « Dernière ingestion en erreur ».
+
+La collecte s'arrête si un mois manque sans raison approuvée, si les séries du groupe ne finissent pas au même mois, si les dates des publications passées ne sont plus celles de l'archive, si les valeurs de la dernière ont changé, ou si une publication annulée attend une personne.
+
+- **Date** : le jour même, l'instant où nous l'avons vue. Ensuite, le jour ALFRED seul, donc visible à minuit suivant à New York.
+- **Mois jamais publié** : l'ajouter dans `gaps` avec sa raison. C'est l'approbation, relue dans la pull request.
+- **Révision annuelle** : ALFRED ne la signale pas. Elle est **déduite** quand une publication de janvier à mars modifie des mois plus anciens que les trois derniers.
+- **Réponses brutes** : une archive compressée par groupe et par passe utile. Le chargement est refusé si le fournisseur n'autorise pas son stockage.
 
 ## Idempotence et réponses brutes
 

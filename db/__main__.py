@@ -10,6 +10,7 @@
     python3 -m db docs                   régénère docs/database/schema.md
     python3 -m db ingest [--series D-1001,D-1007] [--force] [--every HEURES]
                                          récupère les valeurs depuis les API (FRED, Eurostat, BCE…)
+    python3 -m db yields                 récupère les taux souverains du Desk (Bonds API, 5 appels)
 """
 
 import argparse
@@ -119,6 +120,18 @@ def cmd_ingest(args):
         time.sleep(args.every * 3600)
 
 
+def cmd_yields(_args):
+    """Taux souverains du panneau « Sovereign yields » (db/ingest/yields.py)."""
+    from . import ingest
+    from .ingest import yields
+
+    load_dotenv()
+    if not os.environ.get("BONDS_API_KEY"):
+        sys.exit("BONDS_API_KEY absente : ajoutez-la dans .env.")
+    with connect(autocommit=True) as conn:
+        sys.exit(1 if yields.run(conn, ingest.http_get) else 0)
+
+
 def main(argv=None):
     from .load import DEFAULT_DOCX, DEFAULT_XLSX
 
@@ -126,7 +139,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     for name, func in (("migrate", cmd_migrate), ("load", cmd_load), ("verify", cmd_verify), ("setup", cmd_setup),
                        ("catalogue", cmd_catalogue),
-                       ("agent-user", cmd_agent_user), ("status", cmd_status), ("docs", cmd_docs)):
+                       ("agent-user", cmd_agent_user), ("status", cmd_status), ("docs", cmd_docs), ("yields", cmd_yields)):
         p = sub.add_parser(name)
         p.add_argument("--xlsx", default=DEFAULT_XLSX)
         p.add_argument("--docx", default=DEFAULT_DOCX)

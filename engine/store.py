@@ -34,6 +34,11 @@ def make_fetch(conn, as_of: dt.datetime):
             if row is None:
                 return Fetched([], {"error": f"série {source} absente du catalogue"})
             series_id, access, substitute = row
+            # Lu avant les valeurs : une erreur SQL ferait échouer aussi toutes les lectures suivantes.
+            cur.execute("SELECT obs.unreadable_reason(%s, %s)", (series_id, as_of))
+            refusal = cur.fetchone()[0]
+            if refusal:
+                return Fetched([], {"error": f"lecture refusée : {refusal}"})
             cur.execute("SELECT period_start, period_end, value, available_at FROM obs.observations_as_of(%s, %s) "
                         "WHERE value IS NOT NULL ORDER BY period_start, observed_at NULLS FIRST", (series_id, as_of))
             by_period = {}

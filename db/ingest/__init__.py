@@ -2,7 +2,8 @@
 
 Pour chaque route de db/ingest/routes.py : appel du fournisseur, lecture (sources.py), planification des
 vintages (plan.py), écriture idempotente (store.py), journal dans obs.ingest_run. Chaque série est traitée dans
-sa propre transaction : l'échec d'un fournisseur n'empêche pas les autres.
+sa propre transaction : l'échec d'un fournisseur n'empêche pas les autres. Les groupes actifs de
+routes.RELEASE_GROUPS passent par releases.py (publications complètes).
 Documentation : docs/database/ingestion.md.
 """
 
@@ -12,7 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import plan, routes, sources, store
+from . import plan, releases, routes, sources, store
 
 USER_AGENT = "macroadvisor-ingest/1.0"
 SECRET_PARAMS = {"api_key"}
@@ -100,7 +101,13 @@ def run(conn, codes=None, force=False, fetch=http_get, log=print):
     if unknown:
         raise SystemExit(f"Aucune route pour : {', '.join(sorted(unknown))}")
     errors = 0
+    for name in dict.fromkeys(filter(None, (routes.active_group(r["code"]) for r in selected))):
+        status, _, message = releases.ingest_group(conn, name, routes.RELEASE_GROUPS[name], fetch)
+        errors += status == "error"
+        log(f"{name:7} {status:8} {message}")
     for route in selected:
+        if routes.active_group(route["code"]):
+            continue
         status, vintages, observations, message = ingest_route(conn, route, fetch=fetch, force=force, log=log)
         errors += status == "error"
         log(f"{route['code']:7} {status:8} {message}")

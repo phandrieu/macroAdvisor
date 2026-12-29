@@ -27,13 +27,18 @@ Légende des colonnes : **PK** clé primaire, **FK** clé étrangère, **NN** no
   - [`catalog.series_supply`](#catalogseries_supply)
   - [`catalog.v_series_sheet`](#catalogv_series_sheet) (vue)
 - [`obs` — Valeurs point-in-time](#schéma-obs)
+  - [`obs.approved_gap`](#obsapproved_gap)
   - [`obs.consensus`](#obsconsensus)
   - [`obs.contract`](#obscontract)
   - [`obs.ingest_run`](#obsingest_run)
   - [`obs.observation`](#obsobservation)
   - [`obs.raw_payload`](#obsraw_payload)
+  - [`obs.release`](#obsrelease)
+  - [`obs.release_rule`](#obsrelease_rule)
   - [`obs.release_schedule`](#obsrelease_schedule)
+  - [`obs.sovereign_yield`](#obssovereign_yield)
   - [`obs.vintage`](#obsvintage)
+  - [`obs.v_active_vintage`](#obsv_active_vintage) (vue)
   - [`obs.v_first_release`](#obsv_first_release) (vue)
   - [`obs.v_latest`](#obsv_latest) (vue)
   - [`obs.v_surprise`](#obsv_surprise) (vue)
@@ -74,6 +79,8 @@ Légende des colonnes : **PK** clé primaire, **FK** clé étrangère, **NN** no
 - [`agent` — Interface agents](#schéma-agent)
   - [`agent.schema_guide`](#agentschema_guide) (vue)
   - [`agent.series`](#agentseries) (vue)
+  - [`agent.series_version`](#agentseries_version) (vue)
+  - [`agent.sovereign_yields`](#agentsovereign_yields) (vue)
 - [`engine` — Moteur de régime](#schéma-engine)
   - [`engine.backtest_outcome`](#enginebacktest_outcome)
   - [`engine.backtest_point`](#enginebacktest_point)
@@ -84,6 +91,8 @@ Légende des colonnes : **PK** clé primaire, **FK** clé étrangère, **NN** no
   - [`engine.regime_run`](#engineregime_run)
   - [`engine.regime_segment`](#engineregime_segment)
   - [`engine.v_reference_comparison`](#enginev_reference_comparison) (vue)
+- [`exam` — Date imposée pendant un test](#schéma-exam)
+  - [`exam.clock`](#examclock)
 - [Types énumérés](#types-énumérés)
 - [Fonctions](#fonctions)
 
@@ -753,6 +762,11 @@ Valeurs point-in-time : publications (vintages), observations, consensus, calend
 
 ```mermaid
 erDiagram
+  obs_approved_gap {
+    integer series_id PK, FK
+    date period_start PK
+    text reason
+  }
   obs_consensus {
     bigint consensus_id PK
     integer series_id FK
@@ -819,6 +833,32 @@ erDiagram
     ref_permission storage_allowed
     text note
   }
+  obs_release {
+    bigint release_id PK
+    bigint root_id FK
+    bigint replaces_id FK
+    text release_group
+    date published_on
+    timestamp_with_time_zone available_at
+    text date_precision
+    text kind
+    boolean yearly_revision
+    timestamp_with_time_zone loaded_at
+    timestamp_with_time_zone verified_at
+    text repair_reason
+    text time_zone
+    boolean is_rebuilt
+    timestamp_with_time_zone cancelled_at
+    text cancel_reason
+    boolean never_existed
+    bigint refiles_id FK
+  }
+  obs_release_rule {
+    integer series_id PK, FK
+    text release_group
+    boolean numbered
+    date history_start
+  }
   obs_release_schedule {
     integer series_id PK, FK
     date period_start PK
@@ -826,6 +866,14 @@ erDiagram
     timestamp_with_time_zone scheduled_at
     text source_url
     timestamp_with_time_zone captured_at PK
+  }
+  obs_sovereign_yield {
+    text country PK
+    smallint maturity_years PK
+    date day PK
+    numeric yield_pct
+    timestamp_with_time_zone received_at PK
+    text source
   }
   obs_vintage {
     bigint vintage_id PK
@@ -839,6 +887,7 @@ erDiagram
     bigint payload_id FK
     boolean is_reconstructed
     text note
+    bigint release_id FK
   }
   catalog_series {
     external see_other_schema
@@ -849,6 +898,7 @@ erDiagram
   }
   ref_supplier ||--o{ obs_raw_payload : "supplier_id"
   obs_raw_payload ||--o{ obs_vintage : "payload_id"
+  obs_release ||--o{ obs_vintage : "release_id"
   catalog_series ||--o{ obs_vintage : "series_id"
   ref_supplier ||--o{ obs_vintage : "supplier_id"
   catalog_series ||--o{ obs_contract : "series_id"
@@ -864,7 +914,28 @@ erDiagram
   ref_unit ||--o{ obs_consensus : "unit_code"
   obs_raw_payload ||--o{ obs_ingest_run : "payload_id"
   catalog_series ||--o{ obs_ingest_run : "series_id"
+  catalog_series ||--o{ obs_release_rule : "series_id"
+  catalog_series ||--o{ obs_approved_gap : "series_id"
+  obs_release ||--o{ obs_release : "refiles_id"
+  obs_release ||--o{ obs_release : "replaces_id"
+  obs_release ||--o{ obs_release : "root_id"
 ```
+
+### `obs.approved_gap`
+
+Mois jamais publiés par le producteur, approuvés par une personne.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `series_id` | `integer` | PK FK NN | Série concernée. |
+| `period_start` | `date` | PK NN | Mois absent. |
+| `reason` | `text` | NN | Raison de l'absence. |
+
+Contraintes et index :
+
+- `CHECK ((btrim(reason) <> ''::text))`
+- `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id)`
+- `PRIMARY KEY (series_id, period_start)`
 
 ### `obs.consensus`
 
@@ -1004,6 +1075,68 @@ Contraintes et index :
 - `UNIQUE (sha256)`
 - `CREATE UNIQUE INDEX raw_payload_sha256_key ON obs.raw_payload USING btree (sha256)`
 
+### `obs.release`
+
+Une publication d'un groupe de séries. Une réparation est une nouvelle ligne.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `release_id` | `bigint` | PK NN | Identifiant. |
+| `root_id` | `bigint` | FK | Première copie de cette publication, pour une réparation. |
+| `replaces_id` | `bigint` | FK | Copie erronée remplacée par celle-ci. |
+| `release_group` | `text` | NN | Groupe de séries publié. |
+| `published_on` | `date` | NN | Jour de publication selon la source, donné à part de l'heure : un désaccord est refusé. |
+| `available_at` | `timestamp with time zone` | NN | Instant où la publication est devenue publique. Inchangé par une réparation. |
+| `date_precision` | `text` | NN | official_time : heure officielle. first_seen : instant où nous l'avons vue (collecte en direct). day_only : jour seul, visible à minuit suivant (historique seulement). Une date estimée est interdite. |
+| `kind` | `text` | NN | baseline : historique de départ. regular : nouveau mois. interim : révision sans nouveau mois. |
+| `yearly_revision` | `boolean` | NN défaut `false` | La publication contient la révision annuelle (déduite par db/ingest/releases.py ou saisie). |
+| `loaded_at` | `timestamp with time zone` | NN défaut `clock_timestamp()` | Instant du chargement chez nous. |
+| `verified_at` | `timestamp with time zone` |  | Instant où la copie a été trouvée égale à la source. NULL : invisible. |
+| `repair_reason` | `text` |  | Raison de la réparation. |
+| `time_zone` | `text` | NN | Fuseau du producteur. |
+| `is_rebuilt` | `boolean` | NN défaut `false` | true si la publication est chargée après coup depuis une archive. |
+| `cancelled_at` | `timestamp with time zone` |  | Instant de l'annulation : publication inexistante ou mal datée. |
+| `cancel_reason` | `text` |  | Raison de l'annulation. |
+| `never_existed` | `boolean` |  | Annulation : true si rien n'est à recharger ; false tant qu'une nouvelle copie est attendue, lecture refusée entre-temps. |
+| `refiles_id` | `bigint` | FK | Publication annulée que celle-ci recharge correctement. |
+
+Contraintes et index :
+
+- `CHECK (((date_precision <> 'day_only'::text) OR is_rebuilt))`
+- `CHECK (((date_precision <> 'first_seen'::text) OR (NOT is_rebuilt)))`
+- `CHECK ((((cancelled_at IS NULL) = (cancel_reason IS NULL)) AND ((cancelled_at IS NULL) = (never_existed IS NULL))))`
+- `CHECK (((replaces_id IS NULL) = (repair_reason IS NULL)))`
+- `CHECK ((NOT ((kind = 'baseline'::text) AND yearly_revision)))`
+- `CHECK ((date_precision = ANY (ARRAY['official_time'::text, 'first_seen'::text, 'day_only'::text])))`
+- `CHECK ((kind = ANY (ARRAY['baseline'::text, 'regular'::text, 'interim'::text])))`
+- `CHECK (((time_zone = 'UTC'::text) OR (time_zone ~ '^[A-Z][A-Za-z_]+/[A-Za-z_/]+$'::text)))`
+- `FOREIGN KEY (refiles_id) REFERENCES obs.release(release_id)`
+- `FOREIGN KEY (replaces_id) REFERENCES obs.release(release_id)`
+- `FOREIGN KEY (root_id) REFERENCES obs.release(release_id)`
+- `PRIMARY KEY (release_id)`
+- `UNIQUE (refiles_id)`
+- `UNIQUE (replaces_id)`
+- `CREATE UNIQUE INDEX release_once ON obs.release USING btree (release_group, available_at) WHERE ((replaces_id IS NULL) AND (cancelled_at IS NULL))`
+- `CREATE UNIQUE INDEX release_refiles_id_key ON obs.release USING btree (refiles_id)`
+- `CREATE UNIQUE INDEX release_replaces_id_key ON obs.release USING btree (replaces_id)`
+
+### `obs.release_rule`
+
+Règle de stockage de chaque série révisable : groupe de publication et numérotation. Aucune ligne : la série garde l'ancien stockage.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `series_id` | `integer` | PK FK NN | Série concernée. |
+| `release_group` | `text` | NN | Séries publiées ensemble : acceptées ou refusées ensemble. |
+| `numbered` | `boolean` | NN défaut `false` | true si la 1re, 2e et 3e estimation ont un sens (emploi). |
+| `history_start` | `date` | NN | Premier mois exigé dans chaque publication complète. |
+
+Contraintes et index :
+
+- `CHECK ((EXTRACT(day FROM history_start) = (1)::numeric))`
+- `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id)`
+- `PRIMARY KEY (series_id)`
+
 ### `obs.release_schedule`
 
 Calendrier annoncé des publications. Une date peut changer : chaque relevé du calendrier est gardé (captured_at).
@@ -1022,6 +1155,26 @@ Contraintes et index :
 - `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id)`
 - `PRIMARY KEY (series_id, period_start, release_stage, captured_at)`
 
+### `obs.sovereign_yield`
+
+Taux souverains de référence en clôture journalière, tels que reçus de Bonds API. Ajout seul : une valeur corrigée par le fournisseur est une nouvelle ligne. Droits de réutilisation à vérifier.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `country` | `text` | PK NN | Émetteur souverain : US, FR, DE, IT ou ES. |
+| `maturity_years` | `smallint` | PK NN | Maturité de référence en années : 2, 5, 7, 10 ou 30. |
+| `day` | `date` | PK NN | Jour de clôture indiqué par le fournisseur. Un jour absent reste absent. |
+| `yield_pct` | `numeric` | NN | Taux en % par an, sans conversion ni arrondi. |
+| `received_at` | `timestamp with time zone` | PK NN défaut `now()` | Instant où nous avons reçu cette valeur. Ce n'est pas l'heure de publication, que le fournisseur ne donne pas. |
+| `source` | `text` | NN défaut `'Bonds API'::text` | Fournisseur de la valeur. |
+
+Contraintes et index :
+
+- `CHECK ((country = ANY (ARRAY['US'::text, 'FR'::text, 'DE'::text, 'IT'::text, 'ES'::text])))`
+- `CHECK ((maturity_years = ANY (ARRAY[2, 5, 7, 10, 30])))`
+- `CHECK (((yield_pct >= ('-10'::integer)::numeric) AND (yield_pct <= (50)::numeric)))`
+- `PRIMARY KEY (country, maturity_years, day, received_at)`
+
 ### `obs.vintage`
 
 Une publication d'une série : l'ensemble des valeurs connues à un instant donné.
@@ -1039,16 +1192,37 @@ Une publication d'une série : l'ensemble des valeurs connues à un instant donn
 | `payload_id` | `bigint` | FK | Données brutes d'origine. |
 | `is_reconstructed` | `boolean` | NN défaut `false` | true si le vintage est reconstitué après coup (ex. archive ALFRED, archive GDPNow avant T2 2014) et non capté en direct. |
 | `note` | `text` |  | Remarque libre. |
+| `release_id` | `bigint` | FK | Publication d'origine. NULL pour les lignes de l'ancienne collecte. |
 
 Contraintes et index :
 
 - `FOREIGN KEY (payload_id) REFERENCES obs.raw_payload(payload_id)`
+- `FOREIGN KEY (release_id) REFERENCES obs.release(release_id)`
 - `FOREIGN KEY (series_id) REFERENCES catalog.series(series_id)`
 - `FOREIGN KEY (supplier_id) REFERENCES ref.supplier(supplier_id)`
 - `PRIMARY KEY (vintage_id)`
-- `UNIQUE (series_id, available_at, release_stage, publication_type)`
+- `UNIQUE NULLS NOT DISTINCT (series_id, available_at, release_stage, publication_type, release_id)`
 - `CREATE INDEX vintage_series_available_idx ON obs.vintage USING btree (series_id, available_at DESC)`
-- `CREATE UNIQUE INDEX vintage_series_id_available_at_release_stage_publication_ty_key ON obs.vintage USING btree (series_id, available_at, release_stage, publication_type)`
+- `CREATE UNIQUE INDEX vintage_once ON obs.vintage USING btree (series_id, available_at, release_stage, publication_type, release_id) NULLS NOT DISTINCT`
+
+### `obs.v_active_vintage`
+
+Vue. Vintages visibles : publications vérifiées et non remplacées, plus les vintages des séries sans règle de publication complète.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `vintage_id` | `bigint` |  |  |
+| `series_id` | `integer` |  |  |
+| `available_at` | `timestamp with time zone` |  |  |
+| `scheduled_at` | `timestamp with time zone` |  |  |
+| `release_stage` | `ref.release_stage` |  |  |
+| `publication_type` | `ref.publication_type` |  |  |
+| `supplier_id` | `integer` |  |  |
+| `retrieved_at` | `timestamp with time zone` |  |  |
+| `payload_id` | `bigint` |  |  |
+| `is_reconstructed` | `boolean` |  |  |
+| `note` | `text` |  |  |
+| `release_id` | `bigint` |  |  |
 
 ### `obs.v_first_release`
 
@@ -2196,6 +2370,30 @@ Vue. Une ligne par série, colonnes utiles à un agent : identité, unité, cale
 | `last_available_at` | `timestamp with time zone` |  |  |
 | `warnings` | `text[]` |  |  |
 
+### `agent.series_version`
+
+Vue. Nombre de vintages visibles et dernier vintage de chaque série : change dès qu'une valeur arrive.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `code` | `text` |  |  |
+| `n` | `bigint` |  |  |
+| `last_vintage` | `bigint` |  |  |
+| `last_available_at` | `timestamp with time zone` |  |  |
+
+### `agent.sovereign_yields`
+
+Vue. Dernière valeur reçue de chaque taux souverain, par pays, maturité et jour. Taux observés uniquement, aucune interpolation. Affichage du Desk : ces taux ne sont pas encore au catalogue.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `country` | `text` |  | Émetteur souverain : US, FR, DE, IT ou ES. |
+| `maturity_years` | `smallint` |  | Maturité de référence en années. |
+| `day` | `date` |  | Jour de clôture indiqué par le fournisseur. |
+| `yield_pct` | `numeric` |  | Taux en % par an. |
+| `received_at` | `timestamp with time zone` |  | Instant où nous avons reçu cette valeur. |
+| `source` | `text` |  | Fournisseur de la valeur. |
+
 ## Schéma `engine`
 
 Moteur de régime macro : entrées publiques hors catalogue, régimes calculés, vues par segment, vues de référence.
@@ -2492,6 +2690,33 @@ Vue. Vue de référence face au dernier calcul du moteur au même jour : différ
 | `run_id` | `bigint` |  |  |
 | `engine_as_of` | `timestamp with time zone` |  |  |
 
+## Schéma `exam`
+
+Lecture à une date imposée, pour tester un agent sans lui montrer le futur.
+
+```mermaid
+erDiagram
+  exam_clock {
+    name login PK
+    timestamp_with_time_zone as_of
+    timestamp_with_time_zone loaded_as_of
+  }
+```
+
+### `exam.clock`
+
+Date imposée à chaque login de test.
+
+| Colonne | Type | Contraintes | Description |
+| --- | --- | --- | --- |
+| `login` | `name` | PK NN | Login de l'agent testé. |
+| `as_of` | `timestamp with time zone` | NN | Date de l'agent : rien de publié après n'est lisible. |
+| `loaded_as_of` | `timestamp with time zone` | NN défaut `'infinity'::timestamp with time zone` | État de notre base à relire (nos erreurs comprises). |
+
+Contraintes et index :
+
+- `PRIMARY KEY (login)`
+
 ## Types énumérés
 
 | Type | Valeurs | Description |
@@ -2526,15 +2751,40 @@ Vue. Vue de référence face au dernier calcul du moteur au même jour : différ
 | `agent.describe_series_catalog(p_ref text)` | `jsonb` | Partie catalogue et revue de la fiche série (appelée par agent.describe_series). |
 | `agent.get_backtest(p_from date, p_to date, p_zone text)` | `jsonb` | Dernier back-test du moteur sur une fenêtre (dates incluses) et une région (ALL, US ou EZ) : points de base captés et taux de réussite par segment, par quadrant et par règle, épisodes de régime, détail mois par mois, méthode et mises en garde. |
 | `agent.get_backtest_point(p_as_of date)` | `jsonb` | Régime du dernier back-test à la fin de mois p_as_of (ou la précédente) : résultat complet du moteur à cette date et issue de chaque vue sur le mois suivant. |
+| `agent.get_change(p_ref text, p_lag integer, p_month date, p_as_of timestamp with time zone, p_estimate integer)` | `jsonb` | Variation d'un mois par rapport à p_lag mois avant, les deux niveaux venant de la même publication (same_release = false et avertissement si la source ne permet pas de le garantir) ; p_estimate : telle qu'annoncée à la 1re, 2e ou 3e estimation. Une raison remplace le chiffre si le calcul est impossible. |
 | `agent.get_observations(p_ref text, p_as_of timestamp with time zone, p_start date, p_end date, p_limit integer)` | `jsonb` | Valeurs point-in-time d'une série (les plus récentes d'abord), avec unité, quote_type, vintage et avertissements. status = no_data si rien n'était connu à as_of. |
 | `agent.get_regime(p_as_of timestamp with time zone)` | `jsonb` | Dernier régime calculé à p_as_of ou avant : étiquette par zone, dimensions, signaux, règles et vues par segment, avertissements, comparaison avec les vues de référence du même jour. |
 | `agent.get_revisions(p_ref text, p_period date)` | `jsonb` | Toutes les publications successives d'une même période (première estimation, révisions, republications). |
 | `agent.get_surprises(p_ref text, p_start date, p_end date)` | `jsonb` | Surprises par rapport au consensus pré-annonce pour une série. |
 | `agent.overview()` | `jsonb` | Point de départ d'un agent : contenu de la base, mode d'emploi des fonctions, volumes, erreurs certaines, questions ouvertes, résultats envisagés. |
+| `agent.refusal(p_series integer, p_as_of timestamp with time zone)` | `jsonb` | Réponse « refused » si la série est illisible à cette date, NULL sinon. |
 | `agent.resolve_series(p_ref text)` | `integer` | Retrouve une série par code court (D-1001), identifiant (US-BLS-CPI-HEA-SA) ou code officiel (CPIAUCSL, CUSR0000SA0…). |
 | `agent.review_item(p_id text)` | `jsonb` | Ouvre un élément de revue par son identifiant : constat F…, ancienne critique Q…, recommandation RR…, donnée supplémentaire AD…, protocole V…, preuve SRC01…. |
 | `agent.search(p_query text, p_limit integer)` | `TABLE(kind text, key text, title text, snippet text, rank real, match_mode text)` | Recherche plein texte (français, accents ignorés, syntaxe web : "mots exacts", OR, -exclu) dans le catalogue, la revue et la note. Cherche d'abord tous les termes, puis n'importe lequel si rien ne correspond (match_mode). Ouvrir ensuite un résultat avec agent.describe_series ou agent.review_item. |
 | `agent.search_tsquery(p_tsq tsquery, p_limit integer)` | `TABLE(kind text, key text, title text, snippet text, rank real)` | Recherche plein texte à partir d'une tsquery déjà construite. Utiliser agent.search. |
 | `agent.series_warnings(p_series_id integer)` | `text[]` | Avertissements à rappeler avant d'utiliser une série : droits, accès, nature de la valeur, révisions, cellules à vérifier. |
 | `engine.input_as_of(p_input_code text, p_as_of timestamp with time zone)` | `TABLE(period_start date, period_end date, value numeric, available_at timestamp with time zone, is_reconstructed boolean)` | Valeurs d'une entrée publique connues à p_as_of : pour chaque période, la dernière valeur disponible avant ou à p_as_of. |
-| `obs.observations_as_of(p_series_id integer, p_as_of timestamp with time zone)` | `TABLE(period_start date, period_end date, observed_at timestamp with time zone, value numeric, unit_code text, quote_type ref.quote_type, missing_reason text, vintage_id bigint, available_at timestamp with time zone, release_stage ref.release_stage, publication_type ref.publication_type)` | Valeurs connues à l'instant p_as_of : pour chaque période, le dernier vintage disponible avant ou à p_as_of. |
+| `exam.answer(p_as_of timestamp with time zone, p_reading text, p_rows jsonb)` | `jsonb` | Met en forme une réponse : statut, lecture, date, lignes. |
+| `exam.compare_releases(p_ref text, p_older timestamp with time zone, p_newer timestamp with time zone)` | `jsonb` | Mois nouveaux et révisés entre deux dates. |
+| `exam.context(p_ref text, p_as_of timestamp with time zone, OUT sid integer, OUT as_of timestamp with time zone, OUT loaded timestamp with time zone)` | `record` | Date du login et série demandée ; refuse une date ultérieure ou une série illisible. |
+| `exam.get_change(p_ref text, p_lag integer, p_month date, p_as_of timestamp with time zone)` | `jsonb` | Variation dans la dernière publication connue. |
+| `exam.get_change_at_estimate(p_ref text, p_month date, p_estimate integer, p_lag integer)` | `jsonb` | Variation telle qu'annoncée à la 1re, 2e ou 3e estimation. |
+| `exam.get_date()` | `jsonb` | Date de l'agent et état de la base qu'il lit. |
+| `exam.get_level_after_delay(p_ref text, p_days integer)` | `jsonb` | Niveaux connus après le même délai. Ne jamais les soustraire. |
+| `exam.get_level_at_estimate(p_ref text, p_estimate integer)` | `jsonb` | Niveaux au même stade d'estimation. Ne jamais les soustraire. |
+| `exam.get_observations(p_ref text, p_as_of timestamp with time zone, p_start date, p_end date)` | `jsonb` | Dernière version connue de chaque mois à la date de l'agent. |
+| `exam.get_revisions(p_ref text, p_month date)` | `jsonb` | Toutes les versions d'un mois connues à la date de l'agent. |
+| `exam.line(v obs.version_line)` | `jsonb` | Met en forme une valeur avec son unité, sa source, son jour de publication et son stade. |
+| `exam.list_series()` | `jsonb` | Séries lisibles pendant un test. |
+| `exam.set_clock(p_login name, p_as_of timestamp with time zone, p_loaded timestamp with time zone)` | `void` | Place un login de test à une date (réservé au contrôleur). |
+| `obs.active_releases(p_loaded timestamp with time zone)` | `SETOF obs.release` | Bonne copie de chaque publication, telle que la base la connaissait à p_loaded. |
+| `obs.cancel_release(p_release bigint, p_reason text, p_never_existed boolean)` | `void` | Annule la dernière publication d'un groupe, en gardant la trace ; dit si elle doit être rechargée. |
+| `obs.change(p_series integer, p_as_of timestamp with time zone, p_loaded timestamp with time zone, p_lag integer, p_month date, p_estimate integer)` | `jsonb` | Variation entre deux mois d'une même publication, ou la raison pour laquelle elle est impossible. |
+| `obs.check_readable(p_series integer, p_as_of timestamp with time zone, p_loaded timestamp with time zone)` | `void` | Erreur « refus » si la série est illisible à cette date (obs.unreadable_reason). |
+| `obs.load_release(p_group text, p_day date, p_published text, p_kind text, p_yearly boolean, p_supplier integer, p_data jsonb, p_payload bigint, p_rebuilt boolean, p_new_months integer, p_replaces bigint, p_repair_reason text, p_first_seen boolean, p_time_zone text, p_refiles bigint)` | `bigint` | Seule entrée des publications complètes : accepte ou refuse la publication en bloc. Invisible jusqu'à obs.verify_release. |
+| `obs.observations_as_of(p_series_id integer, p_as_of timestamp with time zone)` | `TABLE(period_start date, period_end date, observed_at timestamp with time zone, value numeric, unit_code text, quote_type ref.quote_type, missing_reason text, vintage_id bigint, available_at timestamp with time zone, release_stage ref.release_stage, publication_type ref.publication_type)` | Valeurs connues à l'instant p_as_of : pour chaque période, le dernier vintage disponible avant ou à p_as_of. Erreur « refus » si une publication douteuse concerne cette date. |
+| `obs.percent_change(p_new numeric, p_old numeric, p_unit text)` | `numeric` | Variation en % pour un indice, un effectif ou un prix ; NULL pour un taux, un écart ou un solde. |
+| `obs.release_time(p_published text, p_zone text, OUT at timestamp with time zone, OUT day_only boolean)` | `record` | Lit une date de publication écrite en texte ; un jour seul devient visible à minuit suivant, à l'heure du producteur. |
+| `obs.unreadable_reason(p_series integer, p_as_of timestamp with time zone, p_loaded timestamp with time zone)` | `text` | Raison pour laquelle une série ne peut pas être lue à une date ; NULL si elle est lisible. |
+| `obs.verify_release(p_release bigint, p_published text, p_kind text, p_yearly boolean, p_data jsonb)` | `TABLE(item text, month date, stored text, source text)` | Compare une publication avec la source relue. Aucune ligne renvoyée = identique, donc visible. |
+| `obs.versions(p_series integer, p_loaded timestamp with time zone)` | `SETOF obs.version_line` | Toutes les versions de chaque mois, avec leur numéro d'estimation calculé et la marque de révision annuelle. |

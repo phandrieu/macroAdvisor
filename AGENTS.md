@@ -76,6 +76,19 @@ Règles d'écriture :
 - Ne modifiez jamais une migration déjà appliquée (`db/migrations/*.sql`) : ajoutez-en une nouvelle, numérotée. Le contrôle de somme de `python -m db migrate` refuse une migration modifiée.
 - La section « Documentation mise à jour » de la PR liste les documents modifiés, ou explique pourquoi aucun ne l'est.
 
+## Récupération des données : au plus simple
+
+- Allez droit au but : une source et une route par série, avec le moins de code possible.
+- Réutilisez d'abord une route existante (`db/ingest/routes.py`). Pour les séries américaines qu'elle couvre, prenez FRED ; prenez ALFRED, son archive, quand il faut les versions passées et leurs dates de publication.
+- N'ajoutez une autre source que si la route existante ne fournit pas la donnée. Expliquez pourquoi et demandez l'accord de l'équipe avant.
+
+## Chiffres révisés : une variation se lit dans une seule publication
+
+- Une variation se calcule entre deux niveaux issus de la **même publication**, jamais entre un chiffre nouveau et l'ancienne version du mois précédent. Utilisez `get_change` ou `obs.change`.
+- Une valeur stockée n'est jamais modifiée ni effacée. Une révision du producteur est une nouvelle publication ; une erreur de chargement est une réparation.
+- Si une publication n'est pas vérifiée, la base refuse la lecture : on s'abstient et on donne la raison. Si la dernière collecte a échoué, la réponse le signale : on le dit, car une publication récente peut manquer.
+- Règles complètes : [docs/vintages-et-revisions.md](docs/vintages-et-revisions.md).
+
 ## Données et secrets
 
 - Gardez les données du fournisseur et les secrets hors du dossier public. Les sources (classeur, note) restent dans `data/local/` (ignoré par git). Ne commitez jamais `.env`, ni le fichier des comptes (`data/local/accounts.json`).

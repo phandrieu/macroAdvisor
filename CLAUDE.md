@@ -1,1 +1,3 @@
-Lisez les consignes de travail de [AGENTS.md](AGENTS.md).
+Consignes de travail du dépôt :
+
+@AGENTS.md

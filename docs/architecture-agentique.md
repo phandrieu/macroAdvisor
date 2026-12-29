@@ -23,7 +23,7 @@ flowchart LR
   API["API publiques<br/>FRED, Eurostat, BCE…"] -->|"ingestion, 6 h"| DB[("PostgreSQL<br/>valeurs datées")]
   DB -->|"données connues à la date"| Macro["Agent macro<br/>règles fixes"]
   Macro -->|"régime, vues, back-test"| DB
-  DB -->|"lecture seule"| Tools["12 outils de lecture"]
+  DB -->|"lecture seule"| Tools["13 outils de lecture"]
   Tools <--> Chat["Assistant<br/>Claude"]
   Tools <--> MCP["Clients MCP<br/>Claude Code, Claude Desktop"]
   Chat <--> User(("Utilisateur"))
@@ -44,12 +44,12 @@ Le moteur n'est pas relancé : Claude lit le dernier calcul enregistré.
 
 ## Les outils
 
-Le chat et le serveur MCP partagent les mêmes 12 outils, définis une seule fois dans `mcp/tools.ts`.
+Le chat et le serveur MCP partagent les mêmes 13 outils, définis une seule fois dans `mcp/tools.ts`.
 
 | Besoin | Outils |
 |---|---|
 | Découvrir la base | `overview`, `search`, `list_series`, `describe_series` |
-| Lire des valeurs | `get_observations`, `get_revisions`, `get_surprises` |
+| Lire des valeurs | `get_observations`, `get_change`, `get_revisions`, `get_surprises` |
 | Lire l'agent macro | `get_regime`, `get_backtest` |
 | Consulter la revue quantitative | `get_review_item` |
 | Requête libre | `describe_schema`, `run_sql` |

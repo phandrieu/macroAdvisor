@@ -40,7 +40,8 @@ class ParseError(Exception):
 class Point:
     """Une valeur lue chez le fournisseur.
 
-    realtime_start n'est renseigné que par ALFRED : date à partir de laquelle la valeur était publiée.
+    realtime_start et realtime_end ne sont renseignés que par ALFRED : premier et dernier jours où cette valeur
+    était la valeur publiée.
     value None signifie « pas de valeur » : missing_reason dit pourquoi.
     """
 
@@ -49,6 +50,7 @@ class Point:
     value: Decimal | None
     realtime_start: dt.date | None = None
     missing_reason: str | None = None
+    realtime_end: dt.date | None = None
 
 
 def key(name):
@@ -120,7 +122,8 @@ def fred_alfred_parse(body, route):
         start, end = fred_period(row["date"], route.get("frequency", "monthly"))
         value = to_decimal(row["value"])
         points.append(Point(start, end, value, dt.date.fromisoformat(row["realtime_start"]),
-                            None if value is not None else "FRED : pas de valeur (« . ») dans ce vintage"))
+                            None if value is not None else "FRED : pas de valeur (« . ») dans ce vintage",
+                            dt.date.fromisoformat(row["realtime_end"])))
     return points
 
 

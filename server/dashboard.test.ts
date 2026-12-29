@@ -83,7 +83,7 @@ test('readVersions : versions du régime et du back-test quand le moteur les a s
   const dbWith = (engine: boolean, run: { n: string; last_run: string | null }, backtest: boolean | { n: string; last_run: string | null } = false) => ({
     readOnly: async (work: (client: unknown) => Promise<unknown>) => work({
       query: async (sql: string) => {
-        if (sql.includes('FROM obs.vintage')) return { rows: [{ code: 'D-1001', n: '3', last_vintage: '42' }] };
+        if (sql.includes('FROM agent.series_version')) return { rows: [{ code: 'D-1001', n: '3', last_vintage: '42' }] };
         if (sql.includes("to_regclass('engine.regime_run')")) return { rows: [{ ready: engine }] };
         if (sql.includes("to_regclass('engine.backtest_run')")) return { rows: [{ ready: backtest !== false }] };
         if (sql.includes('FROM engine.regime_run')) return { rows: [run] };
@@ -124,11 +124,14 @@ const fakeDb = {
   pool: {},
   readOnly: async (work: (client: unknown) => Promise<unknown>) => work({
     query: async (sql: string) => {
+      if (sql.includes('agent.sovereign_yields')) {
+        return { rows: [{ country: 'DE', day: '2026-12-11', received_at: new Date('2026-12-12T06:00:00Z'), points: [[2, 1.5], [10, 2.5]] }] };
+      }
+      if (sql.includes('FROM agent.series_version')) {
+        return { rows: Object.entries(versions).map(([code, version]) => ({ code, n: version.split(':')[0], last_vintage: version.split(':')[1] })) };
+      }
       if (sql.includes('FROM agent.series')) {
         return { rows: [{ code: 'D-1017', identifier: 'IT-CALC-BTPBUND10Y', name: 'Spread BTP-Bund 10 ans', geo_zone: 'IT', unit_code: 'bp', unit_label: 'Points de base', frequency: 'continu', quote_type: 'computed', regimes: ['risk_on_risk_off'], priority: 'non_score', vintage_count: 10, last_available_at: new Date('2026-12-14T11:15:09Z'), warnings: ['Valeurs stockées = substitut, pas la série du catalogue : test.'] }] };
-      }
-      if (sql.includes('FROM obs.vintage')) {
-        return { rows: Object.entries(versions).map(([code, version]) => ({ code, n: version.split(':')[0], last_vintage: version.split(':')[1] })) };
       }
       if (sql.includes('to_regclass')) return { rows: [{ ready: false }] }; // base sans moteur de régime
       throw new Error(`requête inattendue : ${sql}`);
@@ -156,7 +159,7 @@ after(() => {
 });
 
 test('les routes du dashboard exigent une session', async () => {
-  for (const path of ['series', 'observations?series=D-1017', 'live']) {
+  for (const path of ['series', 'observations?series=D-1017', 'yields', 'live']) {
     assert.equal((await fetch(`${base}/api/chat/dashboard/${path}`)).status, 401, path);
   }
 });
@@ -168,6 +171,12 @@ test('series : catalogue avec indicateur de substitut', async () => {
   assert.equal(body.series[0].code, 'D-1017');
   assert.equal(body.series[0].substitute, true);
   assert.equal(body.series[0].last_available_at, '2026-12-14T11:15:09.000Z');
+});
+
+test('yields : une courbe par pays, avec son jour et sa date de réception', async () => {
+  const res = await fetch(`${base}/api/chat/dashboard/yields`, { headers: { cookie: auth } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: 'ok', curves: [{ country: 'DE', day: '2026-12-11', received_at: '2026-12-12T06:00:00.000Z', points: [[2, 1.5], [10, 2.5]] }] });
 });
 
 test('observations : plage traduite en date de début, réponse compacte', async () => {

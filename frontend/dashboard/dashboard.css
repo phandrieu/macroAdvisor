@@ -238,3 +238,30 @@
   .search-trigger .kbd { display: none; }
   .w-tools .segmented { display: none; }
 }
+
+/* ---------- Taux souverains (YieldsPanel.tsx) ---------- */
+
+.yields { background: var(--panel); border-bottom: 1px solid var(--rule); }
+.yields-head { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; min-height: 32px; padding: 4px 18px; border-bottom: 1px solid var(--rule); }
+.yields-empty { padding: 18px; color: var(--muted); }
+.yields-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px 24px; align-items: center; padding: 8px 18px 10px; }
+.yields-table { min-width: 0; overflow-x: auto; }
+.yields table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.yields th, .yields td { padding: 4px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--rule); }
+.yields thead th { color: var(--faint); font: 500 11px var(--mono); }
+.yields th:first-child { padding-left: 0; text-align: left; font-weight: 500; }
+.yields tbody th button { padding: 2px 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.yields tr.on th button { color: var(--accent); }
+.yields .calc { color: var(--muted); font-style: italic; }
+.yields .day { color: var(--faint); }
+.yields input { width: 44px; margin-right: 2px; padding: 1px 3px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--panel-2, var(--canvas)); color: var(--text); font: inherit; text-align: right; }
+.yields-note { margin-top: 6px; color: var(--faint); font-size: 11px; }
+.yields-chart { width: 100%; height: auto; max-height: 220px; }
+.yields-chart text { fill: var(--faint); font: 10px var(--mono); }
+.yields-chart .grid { stroke: var(--rule); }
+.yields-chart .curve { cursor: pointer; }
+.yields-chart .curve polyline { fill: none; stroke: var(--faint); stroke-width: 1.2; }
+.yields-chart .curve circle { fill: var(--faint); }
+.yields-chart .curve.on polyline { stroke: var(--accent); stroke-width: 2.2; }
+.yields-chart .curve.on circle, .yields-chart .end.on { fill: var(--accent); }
+@media (max-width: 900px) { .yields-body { grid-template-columns: minmax(0, 1fr); } }

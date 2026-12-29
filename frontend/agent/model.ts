@@ -24,6 +24,7 @@ export const TOOL_LABELS: Record<string, string> = {
   list_series: 'series list',
   describe_series: 'series sheet',
   get_observations: 'values',
+  get_change: 'change',
   get_revisions: 'revisions',
   get_surprises: 'surprises',
   get_review_item: 'review item',

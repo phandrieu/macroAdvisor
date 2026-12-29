@@ -130,6 +130,13 @@ export function lastMove(points: [string, number | null][]): { last: number | nu
   return { last: values.at(-1) ?? null, previous: values.at(-2) ?? null };
 }
 
+/** Message d'un graphique vide. Une lecture refusée (publication pas encore vérifiée) n'est pas une absence de données. */
+export function emptyMessage(statuses: (string | undefined)[]): string {
+  return statuses.includes('refused')
+    ? 'Values withheld: a release of this series is still being checked.'
+    : 'No values stored for this range. Try a longer one.';
+}
+
 /** Libellé court du bandeau : l'identifiant sans sa zone ni sa source (« US-UST-PAR10Y » → « PAR10Y »). */
 export function tickerLabel(identifier: string | null | undefined, code: string): string {
   const parts = (identifier ?? '').split('-').filter(Boolean);

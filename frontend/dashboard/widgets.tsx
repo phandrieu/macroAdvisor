@@ -4,7 +4,7 @@
 import { ArrowDownRight, ArrowUpRight, ChartSpline, Compass, Gauge, GripVertical, LineChart as LineIcon, Minus, Pencil, Rss, Sparkles, Table2, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useCatalog, useLive, useSeries, type SeriesInfo } from './api.ts';
-import { formatAge, formatChange, formatDate, formatStamp, formatValue, frequencyName, sinceStart, splitValue, zoneCode } from './format.ts';
+import { emptyMessage, formatAge, formatChange, formatDate, formatStamp, formatValue, frequencyName, sinceStart, splitValue, zoneCode } from './format.ts';
 import type { ChartWidget, FeedWidget, Range, StatWidget, Widget, WidgetKind } from './layout.ts';
 import { LineChart, Sparkline, type ChartSeries } from './LineChart.tsx';
 import { SeriesPicker } from './SeriesPicker.tsx';
@@ -163,7 +163,7 @@ export function ChartCard({ widget, onChange, onRemove }: WidgetProps<ChartWidge
           {firstLoad ? (
             <Skeleton lines={4} />
           ) : empty ? (
-            <div className="empty center"><p>No values stored for this range. Try a longer one.</p><button type="button" className="link" onClick={() => onChange({ range: 'MAX' })}>Show everything</button></div>
+            <div className="empty center"><p>{emptyMessage(results.map((r) => r?.data?.status))}</p><button type="button" className="link" onClick={() => onChange({ range: 'MAX' })}>Show everything</button></div>
           ) : table ? (
             <SeriesTable series={series} />
           ) : (

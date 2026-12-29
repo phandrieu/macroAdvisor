@@ -1,8 +1,13 @@
 // Tests de mise en forme : unités, variations en points de base, dates UTC, lecture SSE.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAge, formatChange, formatDate, formatStamp, formatValue, lastMove, sinceStart, splitValue, tickerLabel, tickerOrder, unitSuffix, zoneCode } from './format.ts';
+import { emptyMessage, formatAge, formatChange, formatDate, formatStamp, formatValue, lastMove, sinceStart, splitValue, tickerLabel, tickerOrder, unitSuffix, zoneCode } from './format.ts';
 import { createSseParser } from './sse.ts';
+
+test('emptyMessage : une lecture refusée ne passe pas pour une absence de données', () => {
+  assert.match(emptyMessage(['ok', 'refused']), /withheld/);
+  assert.match(emptyMessage(['no_data', undefined]), /No values stored/);
+});
 
 test('formatValue : décimales et suffixe selon l’unité, tiret pour une valeur absente', () => {
   assert.equal(formatValue(4.1834, 'pct_yield'), '4.18%');

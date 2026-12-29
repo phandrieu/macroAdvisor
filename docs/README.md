@@ -12,6 +12,7 @@
 | [database/schema.md](database/schema.md) | développeurs, agents | Référence complète générée depuis la base |
 | [database/loading.md](database/loading.md) | développeurs | Classeur et note → tables |
 | [database/ingestion.md](database/ingestion.md) | développeurs | Récupération des valeurs depuis les API publiques |
+| [vintages-et-revisions.md](vintages-et-revisions.md) | tous | Règles pour les chiffres publiés plusieurs fois (brouillon) |
 | [database/point-in-time.md](database/point-in-time.md) | analystes, modélisation | Vintages, règles anti-fuite, ingestion |
 | [engine.md](engine.md) | analystes, développeurs | Moteur de régime macro : règles, seuils, abstention, vues par segment, commandes |
 | [agent-superviseur.md](agent-superviseur.md) | tout le monde | Supervisory Analyst : prototype proposé, contrôle des réponses du Strategist |

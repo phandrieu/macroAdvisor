@@ -37,6 +37,17 @@ npm run auth -- invite           # premier compte : ouvrez le lien affiché
 
 Sans `npm run chat`, la page de connexion indique que le serveur ne répond pas.
 
+## Taux souverains
+
+En haut du Desk, la section fixe **Sovereign yields** montre les taux de référence des États-Unis, de l'Allemagne, de la France, de l'Espagne et de l'Italie à 2, 5, 7, 10 et 30 ans. Elle lit `GET /api/chat/dashboard/yields`. Les données et leur collecte sont décrites dans [database/ingestion.md](database/ingestion.md#taux-souverains-du-desk).
+
+- **Une courbe, un seul jour.** Les cinq points d'un pays viennent de la même clôture, dont la date est affichée. Sur les 14 derniers jours, le serveur retient le jour qui a le plus de maturités, puis le plus récent.
+- **Interpolation linéaire.** Pour une autre maturité, la colonne « calc. » lit une ligne droite entre les deux maturités voisines. Par exemple, avec 3 % à 7 ans et 3,30 % à 10 ans, le taux calculé à 8 ans est 3,10 %. Ce n'est pas un prix de marché. Rien n'est calculé hors des maturités observées, et rien n'est enregistré.
+- **Valeur absente.** Elle reste vide. Sans aucune donnée, la section le dit.
+- **Couleurs.** Seule la courbe du pays choisi est en couleur, car un graphique n'a jamais plus de quatre couleurs de séries ([design.md](design.md)).
+
+La section décrit la courbe. Elle ne donne ni signal ni vue de marché. Le calcul est dans [frontend/dashboard/yields.ts](../frontend/dashboard/yields.ts), un module sans DOM.
+
 ## Widgets
 
 | Widget | Taille par défaut (colonnes × lignes) | Contenu |
@@ -91,7 +102,7 @@ Le code est dans [frontend/dashboard/layout.ts](../frontend/dashboard/layout.ts)
 
 ## Live
 
-Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboard.ts)). Toutes les 1,5 s, il lit, pour chaque série, le nombre de vintages disponibles et le dernier `vintage_id`, par une seule requête légère sur `obs.vintage`. Il lit aussi le nombre de calculs du moteur et le dernier `run_id` d'`engine.regime_run`, sous la clé `regime`, et le dernier back-test d'`engine.backtest_run`, sous la clé `backtest` (chacune absente si la base n'a pas la table ou aucune ligne). Il compare avec le relevé précédent et diffuse un événement à tous les dashboards ouverts :
+Le serveur tient **un seul relevé partagé** ([createLiveHub](../server/dashboard.ts)). Toutes les 1,5 s, il lit, pour chaque série, le nombre de vintages disponibles et le dernier `vintage_id`, par une seule requête légère sur la vue `agent.series_version` (une série dont la lecture est refusée en disparaît, et le graphique affiche « Values withheld »). Il lit aussi le nombre de calculs du moteur et le dernier `run_id` d'`engine.regime_run`, sous la clé `regime`, et le dernier back-test d'`engine.backtest_run`, sous la clé `backtest` (chacune absente si la base n'a pas la table ou aucune ligne). Il compare avec le relevé précédent et diffuse un événement à tous les dashboards ouverts :
 
 | Événement | Quand | Contenu |
 |---|---|---|

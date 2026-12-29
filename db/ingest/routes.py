@@ -121,6 +121,22 @@ ROUTES = [
          licence="Licence ouverte avec attribution, citer Eurostat et la Commission."),
 ]
 
+# Séries publiées ensemble et stockées par publications complètes (db/ingest/releases.py).
+# - active : False = la série garde sa route ci-dessus. Passer à True est une décision de l'équipe ;
+# - numbered : la 1re, 2e et 3e estimation ont un sens (emploi seulement) ;
+# - history_start : premier mois exigé ; first_release : la dernière publication avant ce jour est l'historique de départ ;
+# - gaps : mois jamais publiés, {"AAAA-MM-01": "raison"}, approuvés par une personne. Sans cela, la collecte s'arrête.
+RELEASE_GROUPS = {
+    "us_jobs": dict(codes=["D-1007"], active=False, numbered=True,                                 # US-BLS-NFP-P1
+                    history_start=MONTHLY_START, first_release="2016-01-01", gaps={}),
+    "us_cpi": dict(codes=["D-1001",  # US-BLS-CPI-HEA-SA
+                          "D-1002",  # US-BLS-CPI-HEA-NSA
+                          "D-1003",  # US-BLS-CPI-COR-SA
+                          "D-1004"],  # US-BLS-CPI-COR-NSA
+                   active=False, numbered=False,
+                   history_start=MONTHLY_START, first_release="2016-01-01", gaps={}),
+}
+
 SOURCE_URLS = {
     "fred_alfred": "https://api.stlouisfed.org/fred/series/observations?series_id={source_key}&realtime_start=…&realtime_end=9999-12-31",
     "fred": "https://api.stlouisfed.org/fred/series/observations?series_id={source_key}",
@@ -135,6 +151,11 @@ SOURCE_URLS = {
 def source_url(route):
     """URL documentaire de la route, sans clé d'API."""
     return SOURCE_URLS[route["adapter"]].format(**route)
+
+
+def active_group(code):
+    """Nom du groupe actif d'une série, ou None si elle garde sa route simple."""
+    return next((name for name, group in RELEASE_GROUPS.items() if group["active"] and code in group["codes"]), None)
 
 
 def by_code():

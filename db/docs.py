@@ -11,9 +11,10 @@ from collections import defaultdict
 from .connection import ROOT
 
 OUTPUT = ROOT / "docs" / "database" / "schema.md"
-SCHEMAS = ("ref", "catalog", "obs", "quant", "review", "agent", "engine")
+SCHEMAS = ("ref", "catalog", "obs", "quant", "review", "agent", "engine", "exam")
 SCHEMA_TITLES = {
     "engine": "Moteur de régime",
+    "exam": "Date imposée pendant un test",
     "ref": "Référentiels",
     "catalog": "Catalogue des séries",
     "obs": "Valeurs point-in-time",

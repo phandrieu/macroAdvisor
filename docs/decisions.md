@@ -16,6 +16,62 @@ On ne réécrit pas une décision passée. Si elle change, on en ajoute une nouv
 - **À revoir si** :
 ```
 
+## 2026-12-29 : publications complètes et numéro d'estimation calculé
+
+- **Statut** : retenue ; en place dans la base, collecte pas encore activée
+- **Question** : comment stocker les versions successives d'un chiffre révisé, et savoir s'il s'agit de la 1re, 2e ou 3e estimation ?
+- **Options** : A, garder seulement les valeurs modifiées, avec des étiquettes écrites au chargement ; B, garder chaque publication en entier et calculer le numéro.
+- **Choix** : B, pour l'emploi et l'inflation américains.
+- **Raisons** : une variation se lit dans une seule publication ; un mois oublié se voit ; un numéro calculé ne peut pas contredire les dates. La publication de février de l'emploi est à la fois une 2e estimation et la révision annuelle : le numéro et la marque annuelle sont deux informations séparées.
+- **Limite** : plus de lignes, et une révision annuelle déduite des valeurs, car ALFRED ne la signale pas.
+- **À revoir si** : un producteur publie lui-même un numéro d'estimation ou une marque de révision.
+
+## 2026-12-29 : tables brutes fermées à l'agent
+
+- **Statut** : retenue
+- **Question** : `run_sql` doit-il lire `obs.observation` et `obs.vintage` ?
+- **Options** : A, oui, avec une consigne dans le prompt ; B, non, seulement les fonctions et les vues contrôlées.
+- **Choix** : B.
+- **Raisons** : ces tables gardent les copies fausses, annulées ou non vérifiées. Un droit retiré ne peut pas être oublié, une consigne oui.
+- **Conséquence** : l'agent garde toutes les valeurs et toutes les versions valides par ses outils.
+
+## 2026-12-29 : date imposée à un agent testé
+
+- **Statut** : retenue ; en place dans la base, pas encore reliée à un agent
+- **Question** : comment tester l'agent sur le passé sans qu'il voie la suite ?
+- **Options** : A, lui demander de respecter une date ; B, un login séparé, dont la date est posée par un autre login et contrôlée par la base.
+- **Choix** : B (schéma `exam`, migration 0015).
+- **Raisons** : une consigne peut être oubliée ou contournée, un droit absent non.
+- **Limite** : ne couvre que les séries stockées par publications complètes, pas la recherche web ni les documents.
+
+## 2026-12-28 : une seule ligne pour toutes les versions de l'emploi américain
+
+- **Statut** : retenue, à appliquer dans la v7 du catalogue
+- **Question** : où décrire les 2e et 3e estimations et la révision annuelle de `D-1007` (`US-BLS-NFP-P1`) ?
+- **Options** : A, une ligne pour toutes les versions ; B, quatre lignes (P1, P2, P3, révision annuelle).
+- **Choix** : A, avec un document qui fixe les règles sur les vintages et les révisions ([vintages-et-revisions.md](vintages-et-revisions.md)).
+- **Raisons** : c'est une seule série du BLS, révisée dans le temps. Les étiquettes distinguent les versions.
+- **Conséquence** : `D-1007` devient `US-BLS-NFP` dans la v7, car « P1 » désigne seulement la première estimation. Le code ne change pas. Le nom actuel reste valable jusque-là.
+
+## 2026-12-28 : étiquettes exactes pour les révisions
+
+- **Statut** : remplacée par « 2026-12-29 : publications complètes »
+- **Question** : comment étiqueter dans la base les publications successives d'un même mois ?
+- **Options** : A, étiquettes exactes ; B, seulement « première » ou « révisée » ; C, ne rien changer.
+- **Choix** : A.
+- **Raisons** : aujourd'hui, une publication qui apporte un nouveau mois donne l'étiquette « première estimation » à toutes ses valeurs, même aux mois révisés. Les valeurs et les dates sont justes, l'étiquette non.
+- **Séries** : `D-1007` (`US-BLS-NFP-P1`), `D-1001` (`US-BLS-CPI-HEA-SA`), `D-1003` (`US-BLS-CPI-COR-SA`) et `D-1008` (`US-ISM-PMIMFG`, série de substitution).
+- **Conséquence** : convertir les étiquettes déjà stockées en même temps que le code, sinon les valeurs seraient enregistrées en double. Si l'estimation ne peut pas être identifiée, utiliser `unspecified` sans deviner.
+
+## 2026-12-28 : sens de « Révisée » dans le catalogue
+
+- **Statut** : retenue, à appliquer dans la v7 du catalogue
+- **Question** : quand une valeur est-elle « révisée » ?
+- **Options** : la définition de chaque producteur ; tout changement ultérieur du chiffre.
+- **Choix** : la définition de chaque producteur.
+- **Raisons** : les producteurs n'emploient pas le mot de la même façon. Pour Eurostat, remplacer le flash par le chiffre définitif n'est pas une révision, mais corriger une erreur en est une. Pour le BLS, les 2e et 3e estimations de l'emploi sont des révisions.
+- **Conséquence** : « Oui » pour `D-1005` (`EZ-ESTAT-HICP-FLASH`, deux flashs corrigés en 2026), pour `D-1006` (`EZ-ESTAT-HICP-FINAL`, qui était à « Non ») et pour `D-1007` (`US-BLS-NFP-P1`).
+
 ## 2026-12-28 : renuméroter les codes du catalogue
 
 - **Statut** : retenue, appliquée

@@ -31,7 +31,7 @@ Pour les marchés (`frequency` intrajournalière ou quotidienne), `quote_type` d
 2. **Différences dans un même vintage.** Une variation se calcule à partir d'un seul vintage : ΔL_t = L_t(v_t) − L_{t−1}(v_t). Mélanger la première estimation de t avec la valeur révisée de t−1 crée une fausse surprise.
 3. **Labels sans révision** : `obs.v_first_release` donne la première valeur publiée de chaque période.
 4. **Historique révisé** : `obs.v_latest`. À réserver à un exercice rétrospectif explicitement nommé (`quant.run.data_policy = 'retrospective_revised'`), jamais à une validation.
-5. **Surprise** : `obs.v_surprise` calcule S = A − C⁻, où A est la première publication et C⁻ le dernier consensus relevé **strictement avant** `available_at`. La vue ne convertit pas les unités : vérifiez que `unit_code = consensus_unit_code` et que `transform` est identique.
+5. **Surprise** : `obs.v_surprise` calcule S = A − C⁻, où A est la première publication et C⁻ le dernier consensus relevé **strictement avant** `available_at`. Si l'heure officielle est inconnue (`day_only`, `first_seen`), seul un consensus relevé avant le jour de publication compte. La vue ne convertit pas les unités : vérifiez que `unit_code = consensus_unit_code` et que `transform` est identique.
 6. **Prédictions** : `quant.prediction` enregistre `decision_at`, les `feature_vintage_ids` utilisés et `label_observable_at`. Un test peut ainsi vérifier qu'aucune donnée utilisée n'était postérieure à la décision. `probability` est `NULL` si et seulement si le modèle s'abstient, et l'abstention exige une raison (contraintes `CHECK`).
 
 ## Recettes SQL
@@ -46,22 +46,41 @@ FROM obs.observations_as_of(
 ORDER BY period_start DESC;
 ```
 
-Variation dans un même vintage (P1 des NFP de novembre 2026). Un vintage ne stocke que les valeurs nouvelles ou révisées : l'état complet à la date de publication se lit avec `observations_as_of`.
+Variation dans un même vintage :
 
 ```sql
-WITH s AS (SELECT series_id FROM catalog.series WHERE code = 'D-1007'),  -- US-BLS-NFP-P1
-     v AS (SELECT min(v.available_at) AS published          -- première publication de novembre
-           FROM obs.vintage v JOIN obs.observation o USING (vintage_id), s
-           WHERE v.series_id = s.series_id AND o.period_start = date '2026-11-01')
-SELECT max(value) FILTER (WHERE period_start = date '2026-11-01')
-     - max(value) FILTER (WHERE period_start = date '2026-10-01') AS p1_change,   -- −6 milliers
-     (SELECT published FROM v) AS published
-FROM s, v, obs.observations_as_of(s.series_id, v.published);
+SELECT agent.get_change('US-BLS-NFP-P1', 1, '2026-11-01');            -- niveaux de la dernière publication connue
+SELECT agent.get_change('US-BLS-NFP-P1', 1, '2026-11-01', now(), 1);  -- telle qu'annoncée la première fois
 ```
+
+Le second appel demande une série stockée par publications complètes.
 
 Toutes les publications d'une période : `SELECT agent.get_revisions('US-BLS-NFP-P1', '2026-09-01');`
 
-Ces comportements sont couverts par `test/test_db_integration.py` (`PointInTimeTests`), sur une série fictive.
+Ces comportements sont couverts par `test/test_db_integration.py` (`PointInTimeTests`, `ReleaseLoadTests`, `ReleaseReadTests`), sur des séries fictives.
+
+## Publications complètes
+
+Pour une série révisée, ne garder que les changements oblige à reconstituer l'état du passé et cache un oubli. La migration 0014 ajoute un second stockage, choisi série par série dans `obs.release_rule`. Les règles d'usage sont dans [../vintages-et-revisions.md](../vintages-et-revisions.md).
+
+| Objet | Rôle |
+|---|---|
+| `obs.release_rule` | Groupe de publication de la série, numérotation des estimations, premier mois exigé. Figée dès le premier chargement |
+| `obs.release` | Une publication du groupe : jour (`published_on`), instant où elle est visible (`available_at`), type, vérification, réparation, annulation |
+| `obs.approved_gap` | Mois jamais publiés, approuvés par une personne avec une raison |
+| `obs.load_release` | Seule entrée. Accepte ou refuse le groupe en bloc |
+| `obs.verify_release` | Compare avec la source relue. Aucun écart : la publication devient visible |
+| `obs.cancel_release` | Annule la dernière publication sans l'effacer, et dit si elle est à recharger |
+| `obs.versions` | Toutes les versions de chaque mois, avec le numéro d'estimation calculé |
+| `obs.unreadable_reason` | Le garde commun à tous les lecteurs : pourquoi une série est illisible à une date, `NULL` sinon |
+
+**Précision de la date** (`date_precision`) : `official_time` pour une heure officielle ; `first_seen` pour l'instant où la collecte en direct l'a vue ; `day_only` si l'archive ne donne que le jour. Dans ce dernier cas, la publication devient visible à minuit suivant, à l'heure du producteur : un peu tard, jamais trop tôt.
+
+**Trois types** : `baseline` (historique de départ, jamais présenté comme une première estimation), `regular` (au moins un nouveau mois), `interim` (révision sans nouveau mois).
+
+**Une erreur de chargement n'est pas une révision.** Une réparation est une nouvelle copie de la même publication (`replaces_id`). La copie fausse reste en base et n'est plus lue. Tant que la réparation n'est pas vérifiée, ou qu'une publication annulée n'est pas rechargée, la série est refusée à partir de cette date : `agent.*` renvoie `status = refused`, `obs.observations_as_of` lève une erreur « refus », `obs.v_latest` et `obs.v_first_release` omettent la série, le moteur s'abstient.
+
+**Rien ne s'efface** : des triggers refusent `UPDATE`, `DELETE` et `TRUNCATE` sur les publications, les vintages et les valeurs, y compris pour les séries de l'ancien stockage.
 
 ## Contrat d'ingestion
 
